@@ -57,6 +57,31 @@ const getResolveErrorCopy = (error: unknown): { title: string; message: string }
     };
 };
 
+// Cierre sin preguntar + manejo de errores. Lo usa el recordatorio de 24 h,
+// donde la pregunta ya está en pantalla ("¿Ya volvió la luz?") y el botón
+// "Sí, ya volvió" es la respuesta.
+export const resolveReportHandlingErrors = async (options: {
+    reportId: number;
+    onStart?: () => void;
+    onResolved: (report: ResolvedReport) => void;
+    onFinish?: () => void;
+}): Promise<void> => {
+    const { reportId, onStart, onResolved, onFinish } = options;
+    onStart?.();
+    try {
+        onResolved(await resolveReport(reportId));
+    } catch (error) {
+        // 403 = устройство больше не автор, локальный реестр разъехался с сервером
+        if (axios.isAxiosError(error) && error.response?.status === 403) {
+            await removeMyReportId(reportId);
+        }
+        const copy = getResolveErrorCopy(error);
+        Alert.alert(copy.title, copy.message);
+    } finally {
+        onFinish?.();
+    }
+};
+
 // Подтверждение + запрос + разбор ошибок в одном месте, чтобы список и деталь не дублировали логику.
 export const confirmAndResolveReport = (options: {
     reportId: number;
@@ -64,8 +89,6 @@ export const confirmAndResolveReport = (options: {
     onResolved: (report: ResolvedReport) => void;
     onFinish?: () => void;
 }): void => {
-    const { reportId, onStart, onResolved, onFinish } = options;
-
     Alert.alert(
         '¿Ya volvió la luz?',
         'Vamos a cerrar tu reporte y dejará de aparecer en el mapa.',
@@ -74,26 +97,11 @@ export const confirmAndResolveReport = (options: {
             {
                 text: 'Sí, cerrar',
                 style: 'default',
-                onPress: async () => {
-                    onStart?.();
-                    try {
-                        onResolved(await resolveReport(reportId));
-                    } catch (error) {
-                        // 403 = устройство больше не автор, локальный реестр разъехался с сервером
-                        if (axios.isAxiosError(error) && error.response?.status === 403) {
-                            await removeMyReportId(reportId);
-                        }
-                        const copy = getResolveErrorCopy(error);
-                        Alert.alert(copy.title, copy.message);
-                    } finally {
-                        onFinish?.();
-                    }
-                },
+                onPress: () => resolveReportHandlingErrors(options),
             },
         ],
     );
 };
-
 
 /**
  * Подтвердить чужую метку: "yo tambien estoy sin luz".

@@ -5,13 +5,15 @@ import { CheckCircle2, ChevronLeft, Clock3, MapPin, MessageSquare, UsersRound, Z
 import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import apiClient from '../../src/api/client';
-import { confirmAndResolveReport, corroborateReport, getCorroborateErrorCopy } from '../../src/api/reports';
+import { confirmAndResolveReport, corroborateReport, getCorroborateErrorCopy, resolveReportHandlingErrors } from '../../src/api/reports';
+import { ReminderBanner, ReminderClosedNotice } from '../../src/report/ReminderBanner';
+import { dismissReminder, isReminderDismissed } from '../../src/utils/reminderDismissed';
 import { ShareBlock } from '../../src/share/ShareBlock';
 import { AndeComplaintCard } from '../../src/ande/AndeComplaintCard';
 import { ClaimReport } from '../../src/ande/claimMessage';
 import { getCorroborationPoint, rememberCorroborationPoint } from '../../src/ande/corroborationPoint';
 import { DS, PrimaryButton, SectionCard, sharedStyles } from '../../src/components/DesignSystem';
-import { formatDateTime24 } from '../../src/utils/date';
+import { formatDateTime24, parseApiDate } from '../../src/utils/date';
 import { isMyReport } from '../../src/utils/myReports';
 import { hasCorroborated, markCorroborated } from '../../src/utils/corroborated';
 import { getOrCreateDeviceId } from '../../src/utils/device';
@@ -40,6 +42,11 @@ interface Report {
     share_code?: string | null;
     share_url?: string | null;
 }
+
+// Desde cuántas horas de creado el reporte propio muestra el recordatorio
+// "¿Ya volvió la luz?". Coincide con REPORT_REMINDER_HOURS del backend, que
+// a esa misma hora manda el push.
+const REMINDER_AFTER_MS = 24 * 60 * 60 * 1000;
 
 // Столько независимых репортов в радиусе 500 м подтверждают отключение.
 // Значение совпадает с REPORT_THRESHOLD на бэкенде.
@@ -73,6 +80,10 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
     const [corroborating, setCorroborating] = useState(false);
     const [corroborated, setCorroborated] = useState(false);
     const [ownPoint, setOwnPoint] = useState<ClaimReport | null>(null);
+    // Recordatorio de 24 h: 'none' → no se muestra; 'ask' → banner;
+    // 'closed' → el autor contestó "Sí, ya volvió" en esta visita.
+    const [reminder, setReminder] = useState<'none' | 'ask' | 'closed'>('none');
+    const [reminderDismissed, setReminderDismissed] = useState(true);
     const activeReportIdRef = useRef<number | null>(null);
     const loadedIdRef = useRef<string | null>(null);
 
@@ -92,16 +103,19 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
             setCorroborating(false);
             setCorroborated(false);
             setOwnPoint(null);
+            setReminder('none');
+            setReminderDismissed(true);
         }
 
         (async () => {
             try {
                 const reportId = Number(id);
-                const [deviceId, localMine, alreadyCorroborated, point] = await Promise.all([
+                const [deviceId, localMine, alreadyCorroborated, point, dismissed] = await Promise.all([
                     getOrCreateDeviceId().catch(() => null),
                     Number.isFinite(reportId) ? isMyReport(reportId) : Promise.resolve(false),
                     Number.isFinite(reportId) ? hasCorroborated(reportId) : Promise.resolve(false),
                     Number.isFinite(reportId) ? getCorroborationPoint(reportId) : Promise.resolve(null),
+                    Number.isFinite(reportId) ? isReminderDismissed(reportId) : Promise.resolve(true),
                 ]);
                 const res = await apiClient.get<Report>(`/reports/${id}`, {
                     params: deviceId ? { device_id: deviceId } : undefined,
@@ -113,6 +127,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                 setError(null);
                 setCorroborated(alreadyCorroborated);
                 setOwnPoint(point);
+                setReminderDismissed(dismissed);
                 // Локальный реестр — не запасной вариант, а второй независимый
                 // признак: если device_id до сервера не доехал (его не выдал
                 // getOrCreateDeviceId), он честно ответит is_mine: false, и
@@ -155,6 +170,36 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                 }
             },
         });
+    };
+
+    const handleReminderYes = () => {
+        if (!report || resolving) return;
+        const reportId = report.id;
+        resolveReportHandlingErrors({
+            reportId,
+            onStart: () => {
+                if (activeReportIdRef.current === reportId) setResolving(true);
+            },
+            onResolved: resolved => {
+                if (activeReportIdRef.current !== reportId) return;
+                setReminder('closed');
+                setReport(prev => (prev?.id === reportId ? {
+                    ...prev,
+                    resolved: true,
+                    resolved_at: resolved.resolved_at ?? new Date().toISOString(),
+                    resolved_reason: 'author',
+                } : prev));
+            },
+            onFinish: () => {
+                if (activeReportIdRef.current === reportId) setResolving(false);
+            },
+        });
+    };
+
+    const handleReminderNo = () => {
+        if (!report) return;
+        setReminderDismissed(true);
+        dismissReminder(report.id);
     };
 
     const handleCorroborate = async () => {
@@ -298,6 +343,11 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
         ? 100
         : Math.min(Math.round((confirmations / threshold) * 100), 100);
     const missing = threshold - confirmations;
+    // El banner sale en el reporte propio que sigue abierto a las 24 h, se
+    // llegue desde el push o desde la lista, hasta que el autor conteste.
+    const createdAt = parseApiDate(report.created_at);
+    const reminderDue = createdAt !== null && Date.now() - createdAt.getTime() >= REMINDER_AFTER_MS;
+    const showReminder = reminder !== 'closed' && mine && !report.resolved && reminderDue && !reminderDismissed;
     const resolvedBadge = report.resolved_reason === 'auto' ? 'EXPIRADO' : 'CERRADO';
     const resolvedText = report.resolved_reason === 'author'
         ? `La luz volvió el ${formatDateTime24(report.resolved_at ?? undefined)}`
@@ -347,6 +397,11 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
             </View>
 
             <View style={styles.cards}>
+                {showReminder ? (
+                    <ReminderBanner onYes={handleReminderYes} onNo={handleReminderNo} busy={resolving} />
+                ) : null}
+                {reminder === 'closed' ? <ReminderClosedNotice /> : null}
+
                 <TouchableOpacity activeOpacity={0.82} onPress={openOnMap}>
                     <SectionCard>
                         <InfoTitle icon={<MapPin size={18} color={DS.amber} />} title="Ubicación" />

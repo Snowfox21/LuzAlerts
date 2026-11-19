@@ -139,16 +139,24 @@ export default function RootLayout() {
         });
     }, []);
 
+    // Tap en un push. El recordatorio "¿Volvió la luz?" trae report_id y abre
+    // ese reporte (con el banner); los avisos de cortes traen lat/lon y
+    // centran el mapa.
+    const routeForPushData = useCallback((data: Record<string, unknown> | undefined): string => {
+        const reportId = Number(data?.report_id);
+        if (Number.isInteger(reportId) && reportId > 0) return `/report/${reportId}`;
+        if (data?.lat && data?.lon) return `/(tabs)?focusLat=${data.lat}&focusLon=${data.lon}`;
+        return '/(tabs)';
+    }, []);
+    const handledResponseRef = useRef<string | null>(null);
+
     // Navigate to map when user taps a push notification
     useEffect(() => {
         try {
             responseListener.current = Notifications.addNotificationResponseReceivedListener(response => {
-                const data = response.notification.request.content.data;
-                if (data?.lat && data?.lon) {
-                    router.push(`/(tabs)?focusLat=${data.lat}&focusLon=${data.lon}`);
-                } else {
-                    router.push('/(tabs)');
-                }
+                handledResponseRef.current = response.notification.request.identifier;
+                try { Notifications.clearLastNotificationResponse(); } catch {}
+                router.push(routeForPushData(response.notification.request.content.data));
             });
         } catch {}
 
@@ -156,6 +164,27 @@ export default function RootLayout() {
             responseListener.current?.remove();
         };
     }, []);
+
+    // App cerrada: el tap en el recordatorio la abre, pero el listener de
+    // arriba todavía no existía. Se toma la última respuesta una vez que el
+    // router está listo y el onboarding terminado. Solo para el recordatorio:
+    // los avisos de cortes siguen abriendo la app en el mapa, como antes.
+    useEffect(() => {
+        if (!ready || !onboardingDone || Platform.OS === 'web') return;
+        Notifications.getLastNotificationResponseAsync()
+            .then(response => {
+                if (!response) return;
+                const id = response.notification.request.identifier;
+                const data = response.notification.request.content.data;
+                if (handledResponseRef.current === id || !data?.report_id) return;
+                handledResponseRef.current = id;
+                // Se borra para que la próxima vez que se abra la app no
+                // vuelva a llevar a este reporte.
+                try { Notifications.clearLastNotificationResponse(); } catch {}
+                router.push(routeForPushData(data));
+            })
+            .catch(() => {});
+    }, [ready, onboardingDone]);
 
     // PWA: тап по Web Push уведомлению при уже открытом приложении. Service
     // worker (public/sw.js) присылает сюда путь вида /?focusLat=..&focusLon=..
@@ -166,6 +195,12 @@ export default function RootLayout() {
             const msg = event.data;
             if (msg?.type !== 'luzalerts:push-open' || typeof msg.url !== 'string') return;
             const url = new URL(msg.url, window.location.origin);
+            // Recordatorio: el service worker manda /app/report/{id}.
+            const report = url.pathname.match(/\/report\/(\d+)\/?$/);
+            if (report) {
+                router.push(`/report/${report[1]}`);
+                return;
+            }
             const focusLat = url.searchParams.get('focusLat');
             const focusLon = url.searchParams.get('focusLon');
             if (focusLat && focusLon) {

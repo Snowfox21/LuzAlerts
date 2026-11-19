@@ -20,6 +20,7 @@ from processor import (
     cleanup_old_data,
     normalize_and_save_outages,
     mark_resolved_outages,
+    send_report_reminders,
 )
 from ande_parser import analyze_ande_ids
 
@@ -79,6 +80,12 @@ async def run_scraper():
         #    maintenance runner, so the job never double-fires the way a
         #    background task inside a multi-worker backend would.
         await auto_resolve_expired_reports()
+
+        # 5b. Recordatorio "¿Volvió la luz?" al autor de cada reporte que
+        #     sigue abierto a las 24 h (docs/design/recordatorio-reporte.md).
+        #     Va después del cierre automático: un reporte vencido ya no
+        #     recibe aviso.
+        await send_report_reminders()
 
         # 6. Keep the official window long enough to calculate the 30-day
         # confirmed-report miss metric exposed by /status.

@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     # Через сколько часов после создания метка "нет света" считается
     # протухшей и закрывается автоматически, если автор не закрыл ее сам.
     REPORT_AUTO_RESOLVE_HOURS: int = 96
+    # A las cuántas horas de creado un reporte abierto se le manda al autor
+    # un único recordatorio "¿Volvió la luz?" (docs/design/recordatorio-reporte.md).
+    REPORT_REMINDER_HOURS: int = 24
     # Cuántas horas después de resolverse un corte sigue saliendo en el
     # listado de /outages/ (mapa y lista). Más viejos no se muestran, aunque
     # sigan en la base hasta la limpieza de 30 días del scraper.
