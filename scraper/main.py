@@ -81,12 +81,6 @@ async def run_scraper():
         #    background task inside a multi-worker backend would.
         await auto_resolve_expired_reports()
 
-        # 5b. Recordatorio "¿Volvió la luz?" al autor de cada reporte que
-        #     sigue abierto a las 24 h (docs/design/recordatorio-reporte.md).
-        #     Va después del cierre automático: un reporte vencido ya no
-        #     recibe aviso.
-        await send_report_reminders()
-
         # 6. Keep the official window long enough to calculate the 30-day
         # confirmed-report miss metric exposed by /status.
         await cleanup_old_data(days=30)
@@ -128,6 +122,21 @@ async def run_scraper():
         except OSError as e:
             logger.warning(f"Could not write heartbeat file: {e}")
 
+# Recordatorio "¿Volvió la luz?" (docs/design/recordatorio-reporte.md): job
+# propio cada hora, aparte del scrapeo. El scrapeo corre cada
+# POLL_INTERVAL_MINUTES (240 en prod) y con ese ritmo un reporte que cumple
+# 24 h de noche llegaría a la primera pasada de la mañana fuera de la ventana
+# de REMINDER_WINDOW y se quedaría sin aviso.
+REMINDER_INTERVAL_MINUTES = 60
+
+
+async def run_report_reminders():
+    try:
+        await send_report_reminders()
+    except Exception as e:
+        logger.error(f"Error sending report reminders: {e}", exc_info=True)
+
+
 async def main():
     logger.info("Initializing Scraper Scheduler...")
     
@@ -139,9 +148,21 @@ async def main():
     
     scheduler = AsyncIOScheduler()
     scheduler.add_job(run_scraper, 'interval', minutes=interval)
+    # Un solo job de recordatorios (max_instances=1): dos pasadas a la vez
+    # podrían leer los mismos reportes antes de marcarlos. Sin límite de
+    # misfire: si el scrapeo bloquea el loop un rato, la pasada se corre tarde
+    # en lugar de saltearse.
+    scheduler.add_job(
+        run_report_reminders, 'interval', minutes=REMINDER_INTERVAL_MINUTES,
+        next_run_time=datetime.now(), max_instances=1, coalesce=True,
+        misfire_grace_time=None,
+    )
     scheduler.start()
     
-    logger.info(f"Scheduler started. Polling every {interval} minutes.")
+    logger.info(
+        f"Scheduler started. Polling every {interval} minutes, "
+        f"report reminders every {REMINDER_INTERVAL_MINUTES} minutes."
+    )
     
     try:
         # Keep the event loop running

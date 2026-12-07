@@ -5,8 +5,9 @@ Especificación: docs/design/recordatorio-reporte.md.
 - Un solo aviso por reporte, al autor, REPORT_REMINDER_HOURS horas después de
   crearlo y solo si el reporte sigue abierto.
 - Si en ese momento es de noche en Paraguay (22:00–08:00), se espera a las 08:00.
-- Lo corre el mantenimiento periódico del scraper (cada hora), igual que el
-  cierre automático: un único proceso, así que el aviso no sale dos veces.
+- Lo corre el scraper en un job propio cada hora (scraper/main.py), aparte del
+  scrapeo, que en prod va cada 4 h: un único proceso y una sola instancia del
+  job, así que el aviso no sale dos veces.
 """
 import logging
 from datetime import datetime, timedelta, timezone

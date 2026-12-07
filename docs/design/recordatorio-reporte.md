@@ -21,7 +21,7 @@ autor no cierra sigue en el mapa hasta que vence solo a las 96 h.
 | Ajustes | No tiene interruptor propio. No se manda si el usuario apagó **los dos** avisos de Ajustes («Alertas de cortes» y «Aviso cuando vuelve la luz») |
 | Canal | Push nativo (Android) y Web Push (PWA en iPhone), el que tenga el dispositivo |
 
-La tarea corre cada hora con el mantenimiento del scraper, después del cierre automático.
+La tarea corre cada hora en un job propio del scraper, aparte del scrapeo (que en prod va cada 4 h, `POLL_INTERVAL_MINUTES`). Los reportes vencidos no reciben aviso aunque el cierre automático todavía no haya pasado: la consulta ya los excluye.
 El reporte se marca antes de mandar el push: si el envío falla, no se reintenta.
 
 ## 1. Notificación push
