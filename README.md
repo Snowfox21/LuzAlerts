@@ -20,7 +20,7 @@ Paraguay has frequent unannounced power cuts. ANDE publishes planned outage noti
 | 🔔 **Push notifications** | Notified when a new outage appears within your radius (1–20 km, 5 km by default) — and again when the lights come back. Android via Expo/FCM, iPhone via Web Push |
 | 📍 **My places** | Your own zone plus up to 2 more places (parents' house, office), even in another city |
 | 🍎 **iPhone (PWA)** | Same app as a web app at [luzalerts.lat/app](https://luzalerts.lat/app/) — add it to the Home Screen and get push alerts (iOS 16.4+), no App Store needed |
-| ✋ **"Me too" and closing reports** | Neighbors confirm someone else's report in one tap; authors can close their own report, and stale reports close automatically after 96 h |
+| ✋ **"Me too" and closing reports** | Neighbors confirm someone else's report in one tap; authors can close their own report (a push 24 h later asks them whether the power is back), and stale reports close automatically after 96 h |
 | 📣 **Claim to ANDE** | From your report (or one you confirmed) the app builds a ready-to-paste complaint for an ANDE operator: address, map link, outage start time and, optionally, your NIS. One tap copies it and opens ANDE's WhatsApp (0962 160 160); or call 160. The NIS stays on the phone |
 | 🔗 **Share a report** | Short link `luzalerts.lat/r/{code}` with a WhatsApp preview card; on Android it opens straight in the app (App Links) |
 | 📦 **Distribution** | [Google Play](https://play.google.com/store/apps/details?id=com.luzalerts.app) build updates through the store. The site APK checks `dl/latest.json` itself and shows the update prompt in the app |
@@ -244,7 +244,7 @@ Database schema is managed by **Alembic** — run `alembic upgrade head` (or jus
 - [x] Tests: parser, comments, REST endpoints, migration smoke
 - [x] Landing page live at [luzalerts.lat](https://luzalerts.lat) — privacy policy, terms, 404, favicon
 - [x] Multi-source outage aggregation with ANDE priority
-- [x] "Me too" confirmations, author-closed reports, auto-close after 96 h
+- [x] "Me too" confirmations, author-closed reports, 24 h "¿Volvió la luz?" reminder, auto-close after 96 h
 - [x] Report sharing with WhatsApp preview + Android App Links
 - [x] APK self-update outside Google Play
 - [x] Scraper observability (`/status`) and public event feed (`/events.json`)

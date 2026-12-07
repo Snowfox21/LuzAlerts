@@ -192,6 +192,20 @@ async def auto_resolve_expired_reports() -> None:
     logger.info(f"Recounted {recounted} active user reports.")
 
 
+async def send_report_reminders() -> None:
+    """Recordatorio "¿Volvió la luz?" a los autores de reportes abiertos hace 24 h.
+
+    La lógica vive en el backend (app.report_reminder); acá solo se corre,
+    desde un job propio cada hora (main.run_report_reminders).
+    """
+    from app.database import AsyncSessionLocal
+    from app.report_reminder import send_report_reminders as _send
+
+    async with AsyncSessionLocal() as session:
+        marked = await _send(session)
+    logger.info(f"Report reminders: {marked} reports.")
+
+
 async def cleanup_old_data(days: int = 30) -> None:
     """Deletes outages and user reports older than `days` days."""
     from app.database import AsyncSessionLocal

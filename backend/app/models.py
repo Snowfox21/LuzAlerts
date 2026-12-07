@@ -113,6 +113,9 @@ class UserReport(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Чем закрыта: "author" | "auto" | None (метка активна).
     resolved_reason: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Cuándo se le mandó al autor el recordatorio "¿Volvió la luz?". Se manda
+    # una sola vez por reporte; NULL = todavía no. Naive UTC.
+    reminder_sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     # Публичный код метки для ссылки вида /r/{share_code}. Наружу отдается
     # он, а не id: последовательный id позволил бы перебором вычитать все

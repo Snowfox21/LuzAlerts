@@ -48,9 +48,12 @@ self.addEventListener('notificationclick', event => {
     const data = event.notification.data || {};
     // PWA живет под /app/ на том же домене, что и лендинг.
     const base = self.registration.scope; // https://luzalerts.lat/app/
-    const url = data.lat != null && data.lon != null
-        ? `${base}?focusLat=${encodeURIComponent(data.lat)}&focusLon=${encodeURIComponent(data.lon)}`
-        : base;
+    // Recordatorio "¿Volvió la luz?": abre el reporte; avisos de cortes: el mapa.
+    const url = data.report_id != null
+        ? `${base}report/${encodeURIComponent(data.report_id)}`
+        : data.lat != null && data.lon != null
+            ? `${base}?focusLat=${encodeURIComponent(data.lat)}&focusLon=${encodeURIComponent(data.lon)}`
+            : base;
 
     event.waitUntil((async () => {
         const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
