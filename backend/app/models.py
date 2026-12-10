@@ -223,11 +223,23 @@ class HazardStatus(str, enum.Enum):
 
 
 class HazardReport(Base):
-    """Avería con foto (docs/design/averia.md). Naive UTC en todas las fechas."""
+    """Avería con foto (docs/design/averia.md) o de una fuente externa, sin foto ni
+    autor (docs/design/averia-fuente-externa.md). Naive UTC en todas las fechas."""
     __tablename__ = "hazard_reports"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # Vacío en lo que viene de los medios (source="media").
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True)
+    # "user": la mandó alguien con foto y pasó la moderación. "media": la armó el
+    # scraper con notas de medios y se publica sola.
+    source: Mapped[str] = mapped_column(String(16), default="user", server_default="user", index=True)
+    # "point": avería en un lugar. "zone": zona afectada (evento masivo), con radius_m.
+    kind: Mapped[str] = mapped_column(String(8), default="point", server_default="point")
+    radius_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Notas que la respaldan: [{"outlet", "url", "title", "published"}], la más nueva al final.
+    sources: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Última vez que una nota la volvió a mencionar; de ahí cuenta su vida.
+    refreshed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     category: Mapped[HazardCategory] = mapped_column(Enum(HazardCategory, name="hazardcategory"))
     status: Mapped[HazardStatus] = mapped_column(Enum(HazardStatus, name="hazardstatus"), default=HazardStatus.pending, index=True)
     latitude: Mapped[float] = mapped_column(Float)
@@ -240,8 +252,8 @@ class HazardReport(Base):
     taken_at: Mapped[datetime] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
     # Rutas relativas a MEDIA_DIR. La original solo la ve la moderación.
-    photo_original: Mapped[str] = mapped_column(String(256))
-    photo_public: Mapped[str] = mapped_column(String(256))
+    photo_original: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    photo_public: Mapped[str | None] = mapped_column(String(256), nullable=True)
     # Zonas tapadas a mano por la moderación: [[x, y, w, h], ...] en fracciones 0–1.
     blur_boxes: Mapped[list | None] = mapped_column(JSON, nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

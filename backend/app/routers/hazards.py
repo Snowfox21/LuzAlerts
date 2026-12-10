@@ -1,4 +1,4 @@
-"""Averías con foto: API pública (docs/design/averia.md)."""
+"""Averías: API pública (docs/design/averia.md, docs/design/averia-fuente-externa.md)."""
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
@@ -25,8 +25,20 @@ router = APIRouter(tags=["hazards"])
 PY_BOUNDS = (-27.7, -19.2, -62.7, -54.2)
 
 
+class SourceOut(BaseModel):
+    outlet: str
+    url: str
+    title: str | None = None
+
+
 class HazardOut(BaseModel):
     id: int
+    # "user" (con foto, revisada) o "media" (de notas de medios, sin foto)
+    source: str = "user"
+    # "point" o "zone" (zona afectada, círculo de radius_m alrededor del punto)
+    kind: str = "point"
+    radius_m: int | None = None
+    sources: list[SourceOut] = []
     category: HazardCategory
     category_label: str
     latitude: float
@@ -37,7 +49,7 @@ class HazardOut(BaseModel):
     comment: str | None
     published_at: datetime | None
     seen_count: int
-    photo_url: str
+    photo_url: str | None
 
     @field_serializer("published_at")
     def _ser(self, v):
@@ -58,11 +70,15 @@ class FlagBody(DeviceBody):
 
 
 def to_out(h: HazardReport) -> HazardOut:
+    # La más nueva primero: es la que se muestra en «Por datos de una fuente externa».
+    sources = [SourceOut(outlet=s.get("outlet", ""), url=s.get("url", ""), title=s.get("title"))
+               for s in reversed(h.sources or []) if s.get("url")]
     return HazardOut(
-        id=h.id, category=h.category, category_label=CATEGORY_LABELS[h.category],
+        id=h.id, source=h.source, kind=h.kind, radius_m=h.radius_m, sources=sources,
+        category=h.category, category_label=CATEGORY_LABELS[h.category],
         latitude=h.latitude, longitude=h.longitude, city=h.city, barrio=h.barrio, street=h.street,
         comment=h.comment, published_at=h.published_at, seen_count=h.seen_count,
-        photo_url=f"{settings.PUBLIC_BASE_URL}/media/hazards/{h.id}.jpg",
+        photo_url=f"{settings.PUBLIC_BASE_URL}/media/hazards/{h.id}.jpg" if h.photo_public else None,
     )
 
 
@@ -194,6 +210,8 @@ async def flag_hazard(request: Request, hazard_id: int, body: FlagBody, db: Asyn
 async def hazard_photo(hazard_id: int, db: AsyncSession = Depends(get_db)):
     """Foto pública (tapada) de una avería visible."""
     h = await _visible(db, hazard_id)
+    if not h.photo_public:
+        raise HTTPException(status_code=404, detail="Esta avería no tiene foto")
     return FileResponse(media_path(h.photo_public), media_type="image/jpeg",
                         # La moderación puede tapar más zonas u ocultar la foto con
                         # la misma URL: el navegador revalida siempre (ETag → 304).
