@@ -55,6 +55,8 @@ def test_restored_places():
     assert restored_places("ESSAP restableció la totalidad del servicio de agua potable en Luque.") == ([], [])
     assert restored_places("ANDE repone el 60 % del servicio en Sajonia.") == ([], [])
     assert restored_places("ANDE normalizó el 60 % del servicio en Luque.") == ([], [])
+    # Un barrio con «totalidad» no es la ciudad entera.
+    assert restored_places("ANDE restableció la totalidad del servicio en el barrio San Pablo de San Lorenzo.") == ([], [])
 
 
 async def _media(kind):
@@ -160,3 +162,19 @@ async def test_corroboration_from_far_does_not_renew(client, db, mock_geocoder):
     db.expire_all()
     row = (await db.execute(select(UserReport).where(UserReport.id == rid))).scalar_one()
     assert row.last_confirmed_at is None
+
+
+async def test_mixed_article_keeps_outage_and_reoutage_after_restore(client):
+    from media_hazards import candidates_from_items
+    mixed = _item("ANDE normalizó el servicio en Luque, pero San Lorenzo sigue sin luz por el temporal")
+    kinds = sorted((c["kind"], c["city"]) for c in candidates_from_items([mixed], now=NOW))
+    assert kinds == [("power", "Luque"), ("zone", "San Lorenzo")]
+
+    # Luque: temporal, vuelve la luz (zona roja quitada), y se vuelve a cortar.
+    await save_media_hazards([STORM], geocode=fake_geocode, now=NOW)
+    await save_media_hazards([LUQUE_BACK], geocode=fake_geocode, now=NOW)
+    again = _item("Nuevo temporal deja sin luz a miles de usuarios de la ANDE en Luque", outlet="ABC Color", hours_ago=0)
+    stats = await save_media_hazards([again], geocode=fake_geocode, now=NOW)
+    assert stats["created"] == 1
+    live = [z for z in await _media("zone") if z.status == HazardStatus.published and z.city == "Luque"]
+    assert len(live) == 1

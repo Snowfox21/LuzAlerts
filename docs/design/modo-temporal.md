@@ -32,6 +32,11 @@ No hay interruptor manual: cuando dejan de salir notas del temporal, se apaga so
   ANDE, la luz o la energía. «ESSAP restableció el agua» no marca nada.
 - Un porcentaje menor a 90 % en lo que volvió («repone el 60 %», «normalizó el 60 %») no
   marca nada, ni barrio ni ciudad.
+- La ciudad entera solo si lo que volvió es la ciudad: si la frase nombra un barrio, no.
+  Los barrios de Asunción cuentan solo si la frase no nombra otra ciudad.
+- En una nota mixta («normalizó en Luque, pero San Lorenzo sigue sin luz»), lo que sigue mal
+  también marca su zona roja.
+- Una zona roja quitada porque volvió la luz no impide marcarla de nuevo si se vuelve a cortar.
 - Fuera de Asunción solo se marca la ciudad entera.
 - Fuera de un temporal no se crea nada verde de los medios.
 

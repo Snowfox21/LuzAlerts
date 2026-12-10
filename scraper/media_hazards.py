@@ -150,15 +150,33 @@ def restored_places(text: str) -> tuple[list[str], list[str]]:
         # Reposición parcial («repone el 60 %», «normalizó el 60 %»): no es «volvió la luz».
         if any(int(p) < 90 for p in _PCT_RE.findall(segment)):
             continue
-        for b in _ASU_BARRIO_RE.finditer(segment):
-            name = _BARRIO_CANON[b.group(0).lower()]
+        # Barrios de Asunción solo si la frase no nombra otra ciudad («San Pablo de
+        # San Lorenzo» es de San Lorenzo, no el San Pablo de Asunción).
+        other_city = any(c != "Asunción" for c in extract_cities(segment))
+        found = [] if other_city else [_BARRIO_CANON[b.group(0).lower()] for b in _ASU_BARRIO_RE.finditer(segment)]
+        for name in found:
             if name not in barrios:
                 barrios.append(name)
-        if _FULL_RE.search(segment):
+        # La ciudad entera solo si lo que volvió es la ciudad: «la totalidad del
+        # servicio en el barrio San Pablo de San Lorenzo» es un barrio, no San Lorenzo.
+        names_a_barrio = bool(found) or bool(re.search(r"\bbarrios?\b", segment, re.IGNORECASE))
+        if _FULL_RE.search(segment) and not names_a_barrio:
             for city in extract_cities(segment):
                 if city not in cities:
                     cities.append(city)
     return barrios, cities
+
+
+def outage_part(text: str) -> str:
+    """Lo que queda de la nota sacando lo que habla de reposición: en «normalizó el
+    servicio en Luque, pero San Lorenzo sigue sin luz» queda «San Lorenzo sigue sin luz»."""
+    kept: list[str] = []
+    for sentence in _sentences(text):
+        if not _RESTORED_RE.search(sentence) or _NEGATED_RE.search(sentence):
+            kept.append(sentence)
+            continue
+        kept.extend(p for p in _CONTRAST_RE.split(sentence) if p and not _RESTORED_RE.search(p))
+    return " ".join(kept)
 
 
 def classify(text: str) -> str | None:
@@ -248,6 +266,12 @@ def candidates_from_items(items: list[dict], now: datetime | None = None, max_ag
             for city in cities_on:
                 out.append({"kind": "power", "category": "otra", "city": city, "barrio": None,
                             "street": None, "title": title, "published": published, "source": source})
+            # Lo que la misma nota dice que sigue mal también cuenta.
+            if is_mass_event(text):
+                for city in extract_cities(outage_part(text)):
+                    if city not in cities_on:
+                        out.append({"kind": "zone", "category": classify(text) or "otra", "city": city,
+                                    "title": title, "published": published, "source": source})
             continue
         if is_mass_event(text):
             for city in cities:
@@ -321,7 +345,10 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
         # Clave por nota y lugar: una misma nota puede nombrar varias ciudades.
         seen = {(s.get("url"), h.kind, h.barrio if h.kind == "power" and h.barrio else h.city)
                 for h in recent for s in (h.sources or [])}
-        blocked = [h for h in recent if h.status != HazardStatus.published or h.hidden_by_flags]
+        # Lo quitado porque volvió la luz no bloquea: si se vuelve a cortar, la nota
+        # nueva tiene que poder marcar la zona otra vez.
+        blocked = [h for h in recent if (h.status != HazardStatus.published and h.reviewed_by != AUTO_RESTORED)
+                   or h.hidden_by_flags]
 
         for c in cands:
             key = (c["source"]["url"], c["kind"], c.get("barrio") if c["kind"] == "power" and c.get("barrio") else c["city"])
