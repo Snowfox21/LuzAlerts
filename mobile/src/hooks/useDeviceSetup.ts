@@ -8,7 +8,7 @@ import { getWebPushSubscription, registerServiceWorker } from '../push/webPush';
 import { getOrCreateDeviceId } from '../utils/device';
 import { zoneFromGps } from '../utils/homeZone';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { arePermissionsDeferred } from '../utils/permissionsDeferred';
+import { isDeferred } from '../utils/permissionsDeferred';
 
 // El mismo valor que ONBOARDING_KEY de app/onboarding.tsx (no se importa para no
 // arrastrar la pantalla al arranque).
@@ -20,7 +20,7 @@ const ONBOARDING_DONE_KEY = '@luzalerts_onboarding_done';
 async function mayAskNotifications(): Promise<boolean> {
     try {
         const done = (await AsyncStorage.getItem(ONBOARDING_DONE_KEY)) === '1';
-        return done && !(await arePermissionsDeferred());
+        return done && !(await isDeferred('notifications'));
     } catch {
         return false;
     }

@@ -1,20 +1,26 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /**
- * «Ahora no» en el último paso del onboarding: el mapa no pide la ubicación al
- * abrir; solo mira si ya hay permiso. Se vuelve a pedir recién con un gesto
- * explícito («Centrar en mí»), que además borra la marca.
+ * «Ahora no» en el último paso del onboarding aplaza dos permisos, cada uno con
+ * su marca: activar uno no reactiva el otro.
+ * - ubicación: el mapa no la pide al abrir; se pide con «Centrar en mí»;
+ * - notificaciones: no se piden al arrancar; se activan desde Ajustes.
  */
-const KEY = '@luzalerts_permissions_deferred';
+export type DeferredPermission = 'location' | 'notifications';
+
+const KEYS: Record<DeferredPermission, string> = {
+    location: '@luzalerts_location_deferred',
+    notifications: '@luzalerts_notifications_deferred',
+};
 
 export async function deferPermissions(): Promise<void> {
-    try { await AsyncStorage.setItem(KEY, '1'); } catch {}
+    try { await AsyncStorage.multiSet([[KEYS.location, '1'], [KEYS.notifications, '1']]); } catch {}
 }
 
-export async function arePermissionsDeferred(): Promise<boolean> {
-    try { return (await AsyncStorage.getItem(KEY)) === '1'; } catch { return false; }
+export async function isDeferred(kind: DeferredPermission): Promise<boolean> {
+    try { return (await AsyncStorage.getItem(KEYS[kind])) === '1'; } catch { return false; }
 }
 
-export async function clearPermissionsDeferred(): Promise<void> {
-    try { await AsyncStorage.removeItem(KEY); } catch {}
+export async function clearDeferred(kind: DeferredPermission): Promise<void> {
+    try { await AsyncStorage.removeItem(KEYS[kind]); } catch {}
 }
