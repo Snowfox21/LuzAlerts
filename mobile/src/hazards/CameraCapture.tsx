@@ -7,13 +7,10 @@ import { AlertTriangle, Camera, MapPin, X, Zap } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 import { categoryLabel, HazardCategory, HAZARD_COLOR, isTreeCategory } from './api';
 import { Fix, useLocationFix } from './useLocationFix';
+import { EXAMPLES } from './examples';
 
 export type { Fix } from './useLocationFix';
 
-const EXAMPLES = {
-    cable: require('../../assets/averia/ejemplo-cable.jpg'),
-    tree: require('../../assets/averia/ejemplo-arbol.jpg'),
-};
 const CAMERA_EXAMPLE_KEY = '@luzalerts_averia_camera_example_seen';
 
 /** Cámara de la app (Android/iOS nativo). En la web: CameraCapture.web.tsx. */

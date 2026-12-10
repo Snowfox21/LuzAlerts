@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Eye, Zap } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 import { HAZARD_COLOR } from '../hazards/api';
+import { CABLE_BANNER_IMAGE } from '../hazards/examples';
 
 /** «Ahora podés avisar de una avería»: una vez después de actualizar. */
 export function WhatsNewSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -15,7 +16,7 @@ export function WhatsNewSheet({ visible, onClose }: { visible: boolean; onClose:
                 <View style={styles.handle} />
                 <Text style={styles.chip}>NUEVO</Text>
                 <Text style={styles.title}>Ahora podés avisar de una avería</Text>
-                <Image source={require('../../assets/averia/ejemplo-cable.jpg')} style={styles.image} />
+                <Image source={CABLE_BANNER_IMAGE} style={styles.image} />
                 <View style={styles.row}>
                     <View style={styles.marker}><Zap size={16} color={DS.ink} fill={DS.ink} /></View>
                     <Text style={styles.text}>¿Ves un cable caído, un poste o chispas? Sacale una foto desde lejos con el botón amarillo. La revisamos y la publicamos en el mapa.</Text>
