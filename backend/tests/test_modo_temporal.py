@@ -178,6 +178,8 @@ async def test_mixed_article_keeps_outage_and_reoutage_after_restore(client):
     assert stats["created"] == 1
     live = [z for z in await _media("zone") if z.status == HazardStatus.published and z.city == "Luque"]
     assert len(live) == 1
+    # Y la verde vieja de Luque se fue: no quedan rojo y verde a la vez.
+    assert [g for g in await _media("power") if g.city == "Luque" and g.status == HazardStatus.published] == []
 
 
 async def test_restoration_respects_order(client):
@@ -195,3 +197,15 @@ async def test_restoration_respects_order(client):
     back2 = _item("En Luque la ANDE normalizó el servicio otra vez", outlet="IP", hours_ago=0)
     await save_media_hazards([back2], geocode=fake_geocode, now=NOW)
     assert [z for z in await _media("zone") if z.city == "Luque" and z.status == HazardStatus.published] == []
+
+
+async def test_storm_and_restoration_in_same_run(client):
+    # Primera corrida del temporal: trae el corte (-3 h) y la reposición de Luque (-1 h).
+    stats = await save_media_hazards([LUQUE_BACK, STORM], geocode=fake_geocode, now=NOW)
+    assert [g.city for g in await _media("power")] == ["Luque"]
+    assert [z.status for z in await _media("zone") if z.city == "Luque"] == [HazardStatus.removed]
+
+
+async def test_hay_luz_has_no_share_page(client, db, mock_geocoder):
+    _, hay = await _new_report(client, "share", kind="hay_luz", lat=-25.33, lon=-57.72)
+    assert (await client.get(f"/r/{hay['share_code']}")).status_code == 404

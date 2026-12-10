@@ -287,6 +287,7 @@ def candidates_from_items(items: list[dict], now: datetime | None = None, max_ag
 
 
 AUTO_RESTORED = "auto:restored"
+AUTO_RECUT = "auto:recut"
 
 
 async def storm_active(session, now: datetime) -> bool:
@@ -333,11 +334,6 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
         return city_centers[city]
 
     async with AsyncSessionLocal() as session:
-        # «Volvió la luz» solo durante un temporal (hay o hubo hace poco una zona roja).
-        if any(c["kind"] == "power" for c in cands) and not await storm_active(session, now):
-            skipped = sum(1 for c in cands if c["kind"] == "power")
-            cands = [c for c in cands if c["kind"] != "power"]
-            stats["skipped"] += skipped
         # Lo que ya se cargó de los medios en la ventana, esté como esté. Una nota
         # ya leída no vuelve a crear nada: si la moderación la quitó o las
         # denuncias la ocultaron, esa decisión se respeta.
@@ -350,11 +346,16 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                 for h in recent for s in (h.sources or [])}
         # Lo quitado porque volvió la luz no bloquea: si se vuelve a cortar, la nota
         # nueva tiene que poder marcar la zona otra vez.
-        blocked = [h for h in recent if (h.status != HazardStatus.published and h.reviewed_by != AUTO_RESTORED)
+        blocked = [h for h in recent if (h.status != HazardStatus.published and h.reviewed_by not in (AUTO_RESTORED, AUTO_RECUT))
                    or h.hidden_by_flags]
 
         for c in cands:
             key = (c["source"]["url"], c["kind"], c.get("barrio") if c["kind"] == "power" and c.get("barrio") else c["city"])
+            # «Volvió la luz» solo durante un temporal. Se mira acá, en orden: una zona
+            # roja de esta misma corrida (más vieja) ya cuenta.
+            if c["kind"] == "power" and not await storm_active(session, now):
+                stats["skipped"] += 1
+                continue
             if key in seen:
                 continue
             try:
@@ -420,6 +421,9 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                     if any(when(g) > c["published"] for g in greens):
                         stats["skipped"] += 1
                         continue
+                    # Se volvió a cortar después de la reposición: la verde de la ciudad se quita.
+                    for g in greens:
+                        g.status, g.reviewed_at, g.reviewed_by = HazardStatus.removed, now, AUTO_RECUT
                 if existing is not None:
                     if existing.source != "media":
                         stats["skipped"] += 1  # ya la marcó un vecino con foto

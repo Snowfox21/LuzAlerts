@@ -39,7 +39,8 @@ No hay interruptor manual: cuando dejan de salir notas del temporal, se apaga so
 - Una zona roja quitada porque volvió la luz no impide marcarla de nuevo si se vuelve a cortar.
 - Cortes y reposiciones de una ciudad se aplican por fecha de publicación: una nota de
   reposición más vieja que la última zona roja no la quita, y una de corte más vieja que la
-  última reposición no vuelve a pintar de rojo.
+  última reposición no vuelve a pintar de rojo. Si una ciudad se vuelve a cortar después de
+  la reposición, su zona verde se quita.
 - Fuera de Asunción solo se marca la ciudad entera.
 - Fuera de un temporal no se crea nada verde de los medios.
 
@@ -79,6 +80,8 @@ Hoja con la dirección del punto (la ubicación actual), el aviso «sin tu nombr
 Chip `HAY LUZ`, «Vecinal · hace N min», dirección, comentario, cuántos lo confirmaron y en
 cuánto se quita. `Yo también tengo luz` (confirma) y `Ya no hay luz` (el autor lo cierra;
 los demás, nada más cierran la tarjeta).
+
+«Acá hay luz» no tiene botón de compartir ni página `/r/{código}`: esos textos son de cortes.
 
 ## 5. Zona verde
 

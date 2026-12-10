@@ -498,7 +498,8 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                     </PrimaryButton>
                 )}
 
-                {!report.resolved && report.share_url ? (
+                {/* «Acá hay luz» no se comparte por acá: los textos y la página son de cortes. */}
+                {!report.resolved && report.share_url && report.kind !== 'hay_luz' ? (
                     <View style={styles.shareSection}>
                         <Text style={styles.shareHeading}>Avisá a tus vecinos</Text>
                         <ShareBlock
