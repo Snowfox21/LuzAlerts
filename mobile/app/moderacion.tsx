@@ -180,14 +180,15 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
                 // al terminar pasa sola a la siguiente
                 const i = list.findIndex(h => h.id === updated.id);
                 const following = next[i] ?? null;
-                setOpenId(following ? following.id : null);
+                // Lo de medios no tiene revisión con foto: se vuelve a la lista.
+                setOpenId(following && !isMedia(following) ? following.id : null);
             }
             return next;
         });
         if (tab !== 'published') setCounts(c => ({ ...c, [tab]: Math.max(0, c[tab] - 1) }));
     };
 
-    if (open) {
+    if (open && !isMedia(open)) {
         return (
             <Review
                 // Una instancia por avería: zonas tapadas a medio guardar, menú de
