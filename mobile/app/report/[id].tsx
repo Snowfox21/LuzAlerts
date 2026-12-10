@@ -33,6 +33,8 @@ interface Report {
     created_at: string;
     // Última confirmación (vence 12 h después); null si nunca se confirmó.
     last_confirmed_at?: string | null;
+    // "hay_luz": reporte «acá hay luz» del modo temporal (la pantalla cambia los textos).
+    kind?: 'sin_luz' | 'hay_luz';
     resolved: boolean;
     resolved_at: string | null;
     resolved_reason?: 'author' | 'auto' | null;
@@ -407,13 +409,13 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                         </View>
                     ) : null}
                 </View>
-                <Text style={styles.title}>Corte reportado</Text>
+                <Text style={styles.title}>{report.kind === 'hay_luz' ? 'Acá hay luz' : 'Corte reportado'}</Text>
                 <Text style={styles.subtitle}>{formatAddress(report)}</Text>
             </View>
 
             <View style={styles.cards}>
                 {showReminder ? (
-                    <ReminderBanner onYes={handleReminderYes} onNo={handleReminderNo} busy={resolving} hours={reminderHours} hoursLeft={reminderLeft} />
+                    <ReminderBanner onYes={handleReminderYes} onNo={handleReminderNo} busy={resolving} hours={reminderHours} hoursLeft={reminderLeft} hayLuz={report.kind === 'hay_luz'} />
                 ) : null}
                 {reminder === 'closed' ? <ReminderClosedNotice /> : null}
 
@@ -472,7 +474,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                     <PrimaryButton onPress={handleResolve} disabled={resolving} style={styles.resolveButton}>
                         {resolving
                             ? <ActivityIndicator color={DS.ink} />
-                            : <Text style={styles.resolveButtonText}>Ya volvió la luz</Text>}
+                            : <Text style={styles.resolveButtonText}>{report.kind === 'hay_luz' ? 'Ya no hay luz' : 'Ya volvió la luz'}</Text>}
                     </PrimaryButton>
                 ) : corroborated ? (
                     <View style={styles.thanksNotice}>
@@ -490,7 +492,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                             : (
                                 <View style={styles.ctaRow}>
                                     <Zap size={18} color={DS.ink} />
-                                    <Text style={styles.resolveButtonText}>Yo también estoy sin luz</Text>
+                                    <Text style={styles.resolveButtonText}>{report.kind === 'hay_luz' ? 'Yo también tengo luz' : 'Yo también estoy sin luz'}</Text>
                                 </View>
                             )}
                     </PrimaryButton>

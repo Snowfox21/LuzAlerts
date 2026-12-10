@@ -206,9 +206,16 @@ async def corroborate_report(
             comment="Confirmado desde un reporte compartido",
             kind=target.kind or "sin_luz",
         )
-    # Confirmar renueva el vencimiento del reporte original y de los de al lado.
-    target.last_confirmed_at = utcnow_naive()
-    await db.commit()
+    # Confirmar renueva el vencimiento del reporte original, pero solo desde cerca
+    # (el mismo radio que refresh_nearby_reports): desde otra ciudad no se lo
+    # mantiene vivo.
+    from app.crowdsource import CONFIRM_RADIUS_M
+    from math import asin, cos, radians, sin, sqrt
+    dlat, dlon = radians(target.latitude - lat), radians(target.longitude - lon)
+    a = sin(dlat / 2) ** 2 + cos(radians(lat)) * cos(radians(target.latitude)) * sin(dlon / 2) ** 2
+    if 6371000 * 2 * asin(sqrt(a)) <= CONFIRM_RADIUS_M.get(target.kind or "sin_luz", 1500):
+        target.last_confirmed_at = utcnow_naive()
+        await db.commit()
     await refresh_nearby_reports(db, own_report)
     await check_and_confirm_reports(db, own_report)
 

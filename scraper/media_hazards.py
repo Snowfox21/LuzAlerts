@@ -102,6 +102,10 @@ _NEGATED_RE = re.compile(r"\b(no|aún\s+no|aun\s+no|todavía\s+no|todavia\s+no|s
 _CONTRAST_RE = re.compile(r"\b(pero|aunque|mientras|sin\s+embargo|siguen?|todavía|todavia|aún|aun|resta|restan|falta|faltan)\b", re.IGNORECASE)
 _FULL_RE = re.compile(r"\b(9\d|100)\s?%|\btotalidad\b|\bnormaliz|\bcompletamente\b|\btodo el servicio\b|\bcasi todos?\b", re.IGNORECASE)
 POWER_BARRIO_RADIUS_M = 1200
+# Tiene que ser la luz: «ESSAP restableció el agua» no es reposición de energía.
+_POWER_CTX_RE = re.compile(r"\b(ande|luz|energ[íi]a|el[ée]ctric\w*|suministro)\b", re.IGNORECASE)
+_OTHER_SERVICE_RE = re.compile(r"\b(essap|agua|agua potable|internet|telefon[íi]a|transporte|ruta)\b", re.IGNORECASE)
+_PCT_RE = re.compile(r"\b(\d{1,3})\s?%")
 
 # Barrios de Asunción (la ANDE y los medios los nombran así). En otras ciudades
 # solo se marca la ciudad entera.
@@ -137,9 +141,15 @@ def restored_places(text: str) -> tuple[list[str], list[str]]:
         m = _RESTORED_RE.search(sentence)
         if not m or _NEGATED_RE.search(sentence):
             continue
+        # La frase tiene que hablar de la luz (o la nota, si la frase no nombra otro servicio).
+        if not _POWER_CTX_RE.search(sentence) and (_OTHER_SERVICE_RE.search(sentence) or not _POWER_CTX_RE.search(text)):
+            continue
         # Solo la parte de la frase que habla de lo que volvió.
         parts = _CONTRAST_RE.split(sentence)
         segment = next((p for p in parts if p and _RESTORED_RE.search(p)), sentence)
+        # Reposición parcial («repone el 60 %», «normalizó el 60 %»): no es «volvió la luz».
+        if any(int(p) < 90 for p in _PCT_RE.findall(segment)):
+            continue
         for b in _ASU_BARRIO_RE.finditer(segment):
             name = _BARRIO_CANON[b.group(0).lower()]
             if name not in barrios:

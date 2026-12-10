@@ -28,6 +28,10 @@ No hay interruptor manual: cuando dejan de salir notas del temporal, se apaga so
 - Solo cuenta la parte de la frase que habla de lo que volvió: en «repuso el servicio en
   Sajonia, pero Tacumbú sigue sin luz», Tacumbú no se marca. «Aún no se restableció» y
   porcentajes bajos («repone el 60 %») no marcan nada.
+- Tiene que ser la luz: la frase (o la nota, si la frase no nombra otro servicio) habla de la
+  ANDE, la luz o la energía. «ESSAP restableció el agua» no marca nada.
+- Un porcentaje menor a 90 % en lo que volvió («repone el 60 %», «normalizó el 60 %») no
+  marca nada, ni barrio ni ciudad.
 - Fuera de Asunción solo se marca la ciudad entera.
 - Fuera de un temporal no se crea nada verde de los medios.
 
@@ -84,11 +88,13 @@ Vale siempre, no solo en el temporal, para «sin luz» y «hay luz»:
 
 - Un reporte vence **12 h después de su última confirmación** (`REPORT_AUTO_RESOLVE_HOURS`;
   antes eran 96 h desde la creación). Confirma: otro vecino que reporta lo mismo cerca
-  (1,5 km para «sin luz», 500 m para «hay luz») o el autor con «Sigo sin luz»
+  (1,5 km para «sin luz», 500 m para «hay luz»; confirmar desde más lejos no renueva) o el autor con «Sigo sin luz»
   (`POST /reports/{id}/still`).
 - A las **10 h** (`REPORT_REMINDER_HOURS`) el autor recibe «¿Sigue sin luz?» / «¿Sigue
   habiendo luz?»: «Hace 10 h reportaste un corte en {barrio}. Si nadie lo confirma, en 2 h
-  se quita del mapa.» Un aviso por ciclo; de noche (22–08) no sale.
+  se quita del mapa.» Un aviso por ciclo; de noche (22–08) no sale. El push de «hay luz»
+  lleva `kind: "hay_luz"` y la pantalla del reporte cambia los textos («Acá hay luz», «Ya no
+  hay luz», «Sí, sigue habiendo»).
 - Al desplegar, los reportes con más de 12 h sin confirmar se cierran en el primer
   mantenimiento.
 

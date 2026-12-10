@@ -31,7 +31,7 @@ def _item(title, summary="", outlet="ABC Color", hours_ago=1, link=None):
 
 STORM = _item("Temporal deja sin luz a miles de usuarios de la ANDE en Asunción y Luque", outlet="RDN", hours_ago=3)
 BARRIOS_BACK = _item("ANDE repuso el servicio en Sajonia y Barrio Obrero, pero Tacumbú sigue sin luz")
-LUQUE_BACK = _item("En Luque ya se restableció el 95 % del servicio", outlet="Hoy")
+LUQUE_BACK = _item("En Luque la ANDE ya restableció el 95 % del servicio", outlet="Hoy")
 
 
 @pytest.fixture(autouse=True)
@@ -46,9 +46,15 @@ async def _clean(monkeypatch):
 def test_restored_places():
     assert restored_places("ANDE repuso el servicio en Sajonia y Barrio Obrero, pero Tacumbú sigue sin luz.") == (["Sajonia", "Barrio Obrero"], [])
     assert restored_places("Sajonia y Villa Morra ya tienen luz tras el temporal.") == (["Sajonia", "Villa Morra"], [])
-    assert restored_places("En Luque ya se restableció el 95 % del servicio.") == ([], ["Luque"])
+    assert restored_places("En Luque la ANDE ya restableció el 95 % del servicio.") == ([], ["Luque"])
+    # Sin decir qué servicio, no alcanza (podría ser el agua).
+    assert restored_places("En Luque ya se restableció el 95 % del servicio.") == ([], [])
     assert restored_places("Aún no se restableció la energía en Recoleta.") == ([], [])
     assert restored_places("ANDE repone el 60 % en Asunción.") == ([], [])
+    # Otro servicio y reposición parcial no son «volvió la luz».
+    assert restored_places("ESSAP restableció la totalidad del servicio de agua potable en Luque.") == ([], [])
+    assert restored_places("ANDE repone el 60 % del servicio en Sajonia.") == ([], [])
+    assert restored_places("ANDE normalizó el 60 % del servicio en Luque.") == ([], [])
 
 
 async def _media(kind):
@@ -138,3 +144,19 @@ async def test_expiry_12h_and_confirmations(client, db, mock_geocoder):
     await db.commit()
     assert rid not in [x["id"] for x in (await client.get("/reports/")).json()]
     assert (await client.post(f"/reports/{rid}/still", json={"device_id": dev})).status_code == 409
+
+
+async def test_corroboration_from_far_does_not_renew(client, db, mock_geocoder):
+    _, rep = await _new_report(client, "far", lat=-25.40, lon=-57.80)
+    rid = rep["id"]
+    old = NOW - timedelta(hours=11)
+    await db.execute(update(UserReport).where(UserReport.id == rid).values(created_at=old, last_confirmed_at=None))
+    await db.commit()
+    dev2 = "device-temporal-far2"
+    await client.post("/users/", json={"device_id": dev2})
+    # Desde unos 30 km: confirma (su propio reporte), pero no renueva el otro.
+    r = await client.post(f"/reports/{rid}/corroborate", json={"device_id": dev2, "latitude": -25.20, "longitude": -57.60})
+    assert r.status_code in (200, 201), r.text
+    db.expire_all()
+    row = (await db.execute(select(UserReport).where(UserReport.id == rid))).scalar_one()
+    assert row.last_confirmed_at is None

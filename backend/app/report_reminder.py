@@ -91,6 +91,8 @@ async def send_report_reminders(db: AsyncSession, now: datetime | None = None) -
             continue
         body = reminder_body(report, now)
         data = {"type": REMINDER_TYPE, "report_id": report.id}
+        if report.kind == "hay_luz":
+            data["kind"] = "hay_luz"  # la app abre la versión «hay luz» de la pantalla
         title = PUSH_TITLE_HAY_LUZ if report.kind == "hay_luz" else PUSH_TITLE
         if user.fcm_token:
             await _send_expo_push([user.fcm_token], title, body, data)
