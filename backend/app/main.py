@@ -114,7 +114,9 @@ async def events_feed(db: AsyncSession = Depends(get_db)):
             "created_at": o.created_at.isoformat(), "resolved_at": o.resolved_at.isoformat() if o.resolved_at else None,
         })
     reports = await db.execute(
-        select(UserReport).where(UserReport.is_active.is_(True)).order_by(UserReport.created_at.desc()).limit(200)
+        # Solo cortes: «acá hay luz» (modo temporal) no es un evento de corte.
+        select(UserReport).where(UserReport.is_active.is_(True), UserReport.kind == "sin_luz")
+        .order_by(UserReport.created_at.desc()).limit(200)
     )
     for report in reports.scalars():
         # User coordinates are intentionally coarsened in a public feed.

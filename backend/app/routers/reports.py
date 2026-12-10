@@ -218,7 +218,9 @@ async def corroborate_report(
     if target.resolved_at is None and 6371000 * 2 * asin(sqrt(a)) <= CONFIRM_RADIUS_M.get(target.kind or "sin_luz", 1500):
         target.last_confirmed_at = utcnow_naive()
         await db.commit()
-    await refresh_nearby_reports(db, own_report)
+    # Desde donde está ahora (lat/lon enviados), no desde un reporte suyo viejo
+    # que reports_in_zone pudo reutilizar en otra punta de la ciudad.
+    await refresh_nearby_reports(db, own_report, at=(lat, lon))
     await check_and_confirm_reports(db, own_report)
 
     # Отдаем исходную метку: клиент показывает обновленный счетчик именно
@@ -294,7 +296,8 @@ async def get_report_by_share_code(share_code: str, db: AsyncSession = Depends(g
     """
     result = await db.execute(select(UserReport).where(UserReport.share_code == share_code))
     report = result.scalar_one_or_none()
-    if report is None:
+    # Como /r/{code}: «acá hay luz» no se comparte.
+    if report is None or (report.kind or "sin_luz") != "sin_luz":
         raise HTTPException(status_code=404, detail="Reporte no encontrado")
     return to_public_report(apply_auto_resolution(report))
 

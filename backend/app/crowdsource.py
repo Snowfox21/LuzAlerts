@@ -70,7 +70,7 @@ async def check_and_confirm_reports(db: AsyncSession, anchor: UserReport) -> int
 CONFIRM_RADIUS_M = {"sin_luz": 1500, "hay_luz": 500}
 
 
-async def refresh_nearby_reports(db: AsyncSession, report: UserReport, now=None) -> int:
+async def refresh_nearby_reports(db: AsyncSession, report: UserReport, now=None, at: tuple[float, float] | None = None) -> int:
     """Un reporte nuevo confirma a los activos del mismo tipo cerca: les renueva
     last_confirmed_at. Solo al crear o confirmar, nunca en el recuento periódico
     (si no, nada vencería nunca)."""
@@ -80,6 +80,7 @@ async def refresh_nearby_reports(db: AsyncSession, report: UserReport, now=None)
     from app.report_lifecycle import utcnow_naive
 
     kind = report.kind or "sin_luz"
+    lat, lon = at if at is not None else (report.latitude, report.longitude)
     result = await db.execute(
         update(UserReport)
         .where(
@@ -87,7 +88,7 @@ async def refresh_nearby_reports(db: AsyncSession, report: UserReport, now=None)
             UserReport.kind == kind,
             UserReport.id != report.id,
             ST_DWithin(cast(UserReport.location, Geography(srid=4326)),
-                       cast(func.ST_SetSRID(func.ST_MakePoint(report.longitude, report.latitude), 4326), Geography(srid=4326)),
+                       cast(func.ST_SetSRID(func.ST_MakePoint(lon, lat), 4326), Geography(srid=4326)),
                        CONFIRM_RADIUS_M.get(kind, 1500)),
         )
         .values(last_confirmed_at=now or utcnow_naive())

@@ -234,3 +234,10 @@ async def test_corroborating_expired_report_does_not_revive(client, db, mock_geo
     db.expire_all()
     row = (await db.execute(select(UserReport).where(UserReport.id == rid))).scalar_one()
     assert row.last_confirmed_at is None
+
+
+async def test_events_feed_and_share_skip_hay_luz(client, db, mock_geocoder):
+    _, hay = await _new_report(client, "feed", kind="hay_luz", lat=-25.36, lon=-57.74)
+    ids = [e["id"] for e in (await client.get("/events.json")).json()["events"]]
+    assert f"report-{hay['id']}" not in ids
+    assert (await client.get(f"/reports/by-code/{hay['share_code']}")).status_code == 404
