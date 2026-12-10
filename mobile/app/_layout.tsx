@@ -145,6 +145,9 @@ export default function RootLayout() {
     const routeForPushData = useCallback((data: Record<string, unknown> | undefined): string => {
         const reportId = Number(data?.report_id);
         if (Number.isInteger(reportId) && reportId > 0) return `/report/${reportId}`;
+        // Avería publicada → su pantalla; rechazada → solo abre la app.
+        const hazardId = Number(data?.hazard_id);
+        if (Number.isInteger(hazardId) && hazardId > 0 && data?.status === 'published') return `/averia/${hazardId}`;
         if (data?.lat && data?.lon) return `/(tabs)?focusLat=${data.lat}&focusLon=${data.lon}`;
         return '/(tabs)';
     }, []);
@@ -176,7 +179,7 @@ export default function RootLayout() {
                 if (!response) return;
                 const id = response.notification.request.identifier;
                 const data = response.notification.request.content.data;
-                if (handledResponseRef.current === id || !data?.report_id) return;
+                if (handledResponseRef.current === id || !(data?.report_id || data?.hazard_id)) return;
                 handledResponseRef.current = id;
                 // Se borra para que la próxima vez que se abra la app no
                 // vuelva a llevar a este reporte.
@@ -199,6 +202,11 @@ export default function RootLayout() {
             const report = url.pathname.match(/\/report\/(\d+)\/?$/);
             if (report) {
                 router.push(`/report/${report[1]}`);
+                return;
+            }
+            const hazard = url.pathname.match(/\/averia\/(\d+)\/?$/);
+            if (hazard) {
+                router.push(`/averia/${hazard[1]}`);
                 return;
             }
             const focusLat = url.searchParams.get('focusLat');

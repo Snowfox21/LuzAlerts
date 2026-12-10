@@ -15,9 +15,13 @@ import { darkMapStyle } from '../../src/theme/mapStyle';
 import { getHomeZone, isWithinParaguay } from '../../src/utils/homeZone';
 import { shareOutage } from '../../src/share/outageShare';
 import { WhatsAppButton } from '../../src/share/WhatsAppButton';
-import { NearbyCounts, NearbySummary, fetchNearbyCounts } from '../../src/map/NearbySummary';
+import { NearbyCounts, NearbySummary, countHazardsNearby, fetchNearbyCounts } from '../../src/map/NearbySummary';
 import { useShowResolved } from '../../src/utils/showResolved';
 import { reverseGeocode } from '../../src/utils/reverseGeocode';
+import { fetchHazards, Hazard, HAZARD_COLOR } from '../../src/hazards/api';
+import { HazardCard } from '../../src/hazards/HazardCard';
+import { HazardMarkerIcon } from '../../src/hazards/HazardMarker';
+import { ReportChooser } from '../../src/hazards/ReportChooser';
 
 // react-native-maps на новой архитектуре не сообщает нативной стороне размер вьюхи маркера
 // (MapMarkerManager.updateExtraData вызывается только из шэдоу-ноды старой архитектуры),
@@ -38,13 +42,19 @@ const SIDE_SHEET_WIDTH_RATIO = 0.45;
 const SIDE_SHEET_MAX_WIDTH = 440;
 
 // Ícono de la leyenda: el mismo marcador del mapa (cuadrado con triángulo), en chico.
-function LegendIcon({ color, off = false }: { color: string; off?: boolean }) {
+function LegendIcon({ color, off = false, hazard = false }: { color: string; off?: boolean; hazard?: boolean }) {
     return (
         <View style={[styles.legendIcon, { backgroundColor: color }, off && styles.legendIconOff]}>
-            <AlertTriangle size={8} color={DS.ink} strokeWidth={3} />
+            {hazard
+                ? <Zap size={8} color={DS.ink} fill={DS.ink} strokeWidth={2} />
+                : <AlertTriangle size={8} color={DS.ink} strokeWidth={3} />}
         </View>
     );
 }
+
+// Los marcadores de averías comparten markerRefs con los cortes: su clave es
+// negativa para no chocar con los ids de los cortes.
+const hazardKey = (id: number) => -id - 1;
 
 const ASUNCION: Region = {
     latitude: -25.2637,
@@ -59,6 +69,10 @@ export default function MapScreen() {
     // спиннер только на самую первую загрузку, фоновые обновления карту не размонтируют
     const [initialLoading, setInitialLoading] = useState(true);
     const [selectedOutage, setSelectedOutage] = useState<Outage | null>(null);
+    // Averías publicadas (docs/design/averia.md) y la elegida en el mapa.
+    const [hazards, setHazards] = useState<Hazard[]>([]);
+    const [selectedHazard, setSelectedHazard] = useState<Hazard | null>(null);
+    const [chooserOpen, setChooserOpen] = useState(false);
     const [savedRegion, setSavedRegion] = useState<Region>(ASUNCION);
     const [sheetHeight, setSheetHeight] = useState(0);
     // на Android битмап кастомного маркера снимается сразу, до раскладки вложенной View,
@@ -147,6 +161,15 @@ export default function MapScreen() {
             }
 
             setOutages([...fetchedOutages, ...mappedReports]);
+
+            try {
+                const fetchedHazards = await fetchHazards();
+                setHazards(fetchedHazards);
+                // Si la elegida ya no está (se cerró o la quitaron), se cierra la tarjeta.
+                setSelectedHazard(prev => (prev ? fetchedHazards.find(h => h.id === prev.id) ?? null : null));
+            } catch (err) {
+                console.warn('Error fetching hazards:', err);
+            }
             setDataTick(t => t + 1);
         } catch (error) {
             console.error('General error fetching data for map:', error);
@@ -226,19 +249,25 @@ export default function MapScreen() {
         () => (showResolved ? outages : outages.filter(o => o.status !== OutageStatus.RESOLVED)),
         [outages, showResolved],
     );
-    const [nearbyCounts, setNearbyCounts] = useState<NearbyCounts | null>(null);
+    const [areaCounts, setAreaCounts] = useState<NearbyCounts | null>(null);
     // Cuando cambia el punto, los números del punto anterior ya no valen: el
     // resumen se oculta hasta que lleguen los del nuevo (si el pedido falla, no
     // queda mostrando datos de otra zona).
-    useEffect(() => { setNearbyCounts(null); }, [userPoint?.latitude, userPoint?.longitude]);
+    useEffect(() => { setAreaCounts(null); }, [userPoint?.latitude, userPoint?.longitude]);
     useEffect(() => {
         if (!userPoint) return;
         let alive = true;
         fetchNearbyCounts(userPoint.latitude, userPoint.longitude)
-            .then(c => { if (alive) setNearbyCounts(c); })
+            .then(c => { if (alive) setAreaCounts(c); })
             .catch(() => {});
         return () => { alive = false; };
     }, [userPoint?.latitude, userPoint?.longitude, dataTick]);
+    const nearbyCounts = useMemo(
+        () => (areaCounts && userPoint
+            ? { ...areaCounts, averias: countHazardsNearby(userPoint.latitude, userPoint.longitude, hazards) }
+            : null),
+        [areaCounts, hazards, userPoint],
+    );
 
     // Al volver de Ajustes con otra «Mi zona», el resumen la sigue (las pestañas
     // no se desmontan, así que el efecto inicial no vuelve a correr).
@@ -293,7 +322,7 @@ export default function MapScreen() {
             if (secondFrame) cancelAnimationFrame(secondFrame);
             if (captureTimer) clearTimeout(captureTimer);
         };
-    }, [visibleOutages, isFocused, mapEpoch, selectedId]);
+    }, [visibleOutages, hazards, isFocused, mapEpoch, selectedId, selectedHazard?.id]);
 
     // центрируем только когда карта реально смонтирована и готова, иначе анимация уходит в никуда
     const applyFocus = useCallback(() => {
@@ -406,6 +435,7 @@ export default function MapScreen() {
                     // событием — stopPropagation в Marker его не гасит, поэтому фильтруем тут
                     if (e.nativeEvent.action === 'marker-press') return;
                     setSelectedOutage(null);
+                    setSelectedHazard(null);
                 }}
                 zoomEnabled
                 scrollEnabled
@@ -432,6 +462,7 @@ export default function MapScreen() {
                             tracksViewChanges={tracksChanges}
                             onPress={e => {
                                 e.stopPropagation();
+                                setSelectedHazard(null);
                                 setSelectedOutage(outage);
                             }}
                         >
@@ -446,6 +477,33 @@ export default function MapScreen() {
                                     ]}
                                 >
                                     <AlertTriangle size={MARKER_ICON} color={DS.ink} strokeWidth={3} />
+                                </View>
+                            </View>
+                        </Marker>
+                    );
+                })}
+                {hazards.map(hazard => {
+                    const selected = selectedHazard?.id === hazard.id;
+                    return (
+                        <Marker
+                            key={`hazard-${hazard.id}`}
+                            ref={marker => {
+                                if (marker) markerRefs.current.set(hazardKey(hazard.id), marker);
+                                else markerRefs.current.delete(hazardKey(hazard.id));
+                            }}
+                            coordinate={{ latitude: hazard.latitude, longitude: hazard.longitude }}
+                            anchor={{ x: 0.5, y: 0.5 }}
+                            centerOffset={{ x: 0, y: 0 }}
+                            tracksViewChanges={tracksChanges}
+                            onPress={e => {
+                                e.stopPropagation();
+                                setSelectedOutage(null);
+                                setSelectedHazard(hazard);
+                            }}
+                        >
+                            <View style={styles.markerWrap}>
+                                <View style={selected && { transform: [{ scale: MARKER_SELECTED_SCALE }] }}>
+                                    <HazardMarkerIcon size={MARKER_SQUARE} iconSize={MARKER_ICON} selected={selected} />
                                 </View>
                             </View>
                         </Marker>
@@ -499,13 +557,17 @@ export default function MapScreen() {
                     <LegendIcon color={DS.violetLight} />
                     <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Vecinal</Text>
                 </View>
+                <View style={styles.legendItem}>
+                    <LegendIcon color={HAZARD_COLOR} hazard />
+                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Avería</Text>
+                </View>
             </View>
 
             <View
                 style={[
                     styles.fabs,
                     { bottom: tabBarHeight + 24 },
-                    selectedOutage && !sideSheet && { bottom: sheetHeight + 16 },
+                    (selectedOutage || selectedHazard) && !sideSheet && { bottom: sheetHeight + 16 },
                 ]}
             >
                 <IconButton style={styles.locateButton} onPress={centerOnUser}>
@@ -513,13 +575,49 @@ export default function MapScreen() {
                 </IconButton>
                 <TouchableOpacity
                     style={styles.reportButton}
-                    onPress={() => router.push('/(tabs)/reports')}
+                    onPress={() => setChooserOpen(true)}
                     activeOpacity={0.85}
                 >
                     <AlertTriangle size={20} color={DS.ink} strokeWidth={2.5} />
                     <Text style={styles.reportButtonText}>Sin luz</Text>
                 </TouchableOpacity>
             </View>
+
+            {selectedHazard && (
+                <View
+                    style={[
+                        styles.sheet,
+                        { maxHeight: windowHeight * SHEET_MAX_HEIGHT_RATIO },
+                        sideSheet && [
+                            styles.sideSheet,
+                            { width: Math.min(windowWidth * SIDE_SHEET_WIDTH_RATIO, SIDE_SHEET_MAX_WIDTH) },
+                        ],
+                    ]}
+                    onLayout={e => setSheetHeight(e.nativeEvent.layout.height)}
+                >
+                    <View style={styles.handle} />
+                    <ScrollView style={styles.sheetBody} contentContainerStyle={styles.hazardSheetBody} bounces={false}>
+                        <HazardCard
+                            // Una tarjeta por avería: el «lo veo» que termina tarde no marca otra.
+                            key={selectedHazard.id}
+                            hazard={selectedHazard}
+                            onChange={updated => {
+                                // La respuesta puede llegar después de elegir otra cosa:
+                                // solo se actualiza la tarjeta si sigue abierta esa avería.
+                                setSelectedHazard(prev => (prev?.id === updated.id ? updated : prev));
+                                setHazards(list => list.map(h => (h.id === updated.id ? updated : h)));
+                            }}
+                        />
+                    </ScrollView>
+                </View>
+            )}
+
+            <ReportChooser
+                visible={chooserOpen}
+                onClose={() => setChooserOpen(false)}
+                onOutage={() => router.push('/(tabs)/reports')}
+                onHazard={() => router.push('/averia/nueva')}
+            />
 
             {selectedOutage && (
                 <View
@@ -641,6 +739,10 @@ const styles = StyleSheet.create({
     },
     legendToggleOn: {
         borderColor: 'rgba(74,222,128,0.45)',
+    },
+    hazardSheetBody: {
+        paddingHorizontal: 16,
+        paddingBottom: 16,
     },
     legendIcon: {
         width: 13,

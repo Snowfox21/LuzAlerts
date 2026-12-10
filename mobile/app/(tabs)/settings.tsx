@@ -15,7 +15,7 @@ import {
     View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Bell, ChevronRight, Download, Hash, Info, Map as MapIcon, MapPin, Shield, Trash2, Zap } from 'lucide-react-native';
+import { Bell, ChevronRight, Download, Hash, Info, Map as MapIcon, MapPin, Megaphone, Send, Shield, ShieldCheck, Trash2, Zap } from 'lucide-react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import apiClient from '../../src/api/client';
 import { getOrCreateDeviceId, resetDeviceId } from '../../src/utils/device';
@@ -32,6 +32,12 @@ import { disableWebPush } from '../../src/push/webPush';
 import { getNis, NIS_KEY, setNis } from '../../src/ande/nis';
 import { forgetCorroborationPoints } from '../../src/ande/corroborationPoint';
 import { NisField } from '../../src/ande/NisField';
+import { fetchCounts, forgetSession, getModToken, isUnauthorized } from '../../src/moderation/api';
+
+// Entrada oculta a la moderación (docs/design/moderacion.md): 7 toques
+// seguidos en la versión, sin pista. La seguridad la pone el servidor.
+const MOD_TAPS = 7;
+const MOD_TAP_WINDOW_MS = 3000;
 
 // Версия сборки, а не строковый литерал: с самообновлением вне стора
 // расхождение экрана и реального APK путает при поддержке.
@@ -69,6 +75,30 @@ export default function SettingsScreen() {
     const router = useRouter();
     const [deletingData, setDeletingData] = useState(false);
     const [deviceId, setDeviceId] = useState('');
+    // Moderación: números de la fila de Ajustes (solo con sesión abierta).
+    const [modCounts, setModCounts] = useState<{ pending: number; flagged: number } | null>(null);
+    const modTaps = useRef<number[]>([]);
+    const onVersionTap = () => {
+        const now = Date.now();
+        modTaps.current = [...modTaps.current.filter(t => now - t < MOD_TAP_WINDOW_MS), now];
+        if (modTaps.current.length >= MOD_TAPS) {
+            modTaps.current = [];
+            router.push('/moderacion');
+        }
+    };
+    useFocusEffect(useCallback(() => {
+        let alive = true;
+        getModToken().then(async token => {
+            if (!token) { if (alive) setModCounts(null); return; }
+            try {
+                const c = await fetchCounts();
+                if (alive) setModCounts({ pending: c.pending, flagged: c.flagged });
+            } catch (e) {
+                if (isUnauthorized(e)) { await forgetSession(); if (alive) setModCounts(null); }
+            }
+        });
+        return () => { alive = false; };
+    }, []));
     const [checkingUpdate, setCheckingUpdate] = useState(false);
     const [update, setUpdate] = useState<UpdateManifest | null>(null);
     // Пока тянут ползунок радиуса, вертикальный скролл отключаем:
@@ -202,6 +232,23 @@ export default function SettingsScreen() {
             <ScrollView contentContainerStyle={[styles.content, contentColumn]} keyboardShouldPersistTaps="handled" scrollEnabled={!draggingRadius}>
                 {/* Первым блоком: "где я получаю avisos" — главное, что человек
                     настраивает, особенно если следит за домом родных. */}
+                {modCounts && (
+                    <SettingSection title="Moderación">
+                        <SettingRow
+                            icon={<ShieldCheck size={20} color={DS.amber} />}
+                            label="Moderación"
+                            sub={`${modCounts.pending} ${modCounts.pending === 1 ? 'pendiente' : 'pendientes'} · ${modCounts.flagged} ${modCounts.flagged === 1 ? 'denuncia' : 'denuncias'}`}
+                            right={
+                                <View style={styles.modRight}>
+                                    {modCounts.pending + modCounts.flagged > 0 && <Text style={styles.modBadge}>{modCounts.pending + modCounts.flagged}</Text>}
+                                    <ChevronRight size={16} color={DS.textMuted} />
+                                </View>
+                            }
+                            onPress={() => router.push('/moderacion')}
+                        />
+                    </SettingSection>
+                )}
+
                 <SettingSection title="Mis lugares">
                     <SettingRow
                         icon={<MapPin size={20} color={DS.amber} />}
@@ -314,11 +361,29 @@ export default function SettingsScreen() {
                     <SettingRow icon={<Info size={20} color={DS.textMuted} />} label="Términos de uso" right={<ChevronRight size={16} color={DS.textMuted} />} onPress={() => Linking.openURL('https://luzalerts.lat/terms')} />
                 </SettingSection>
 
+                <SettingSection title="Información">
+                    <SettingRow
+                        icon={<Megaphone size={20} color={DS.textMuted} />}
+                        label="Novedades"
+                        sub="Lo nuevo y lo que arreglamos"
+                        right={<ChevronRight size={16} color={DS.textMuted} />}
+                        onPress={() => Linking.openURL('https://luzalerts.lat/novedades')}
+                    />
+                    <SettingRow
+                        icon={<Send size={20} color={DS.amber} />}
+                        label="Reportar un problema"
+                        sub="O mandanos una idea. Es anónimo"
+                        right={<ChevronRight size={16} color={DS.textMuted} />}
+                        onPress={() => router.push('/soporte')}
+                    />
+                </SettingSection>
+
                 <View style={styles.footer}>
-                    <View style={styles.footerBrand}>
+                    {/* 7 toques seguidos → moderación (sin pista visible) */}
+                    <TouchableOpacity activeOpacity={1} onPress={onVersionTap} style={styles.footerBrand} accessible={false}>
                         <Zap size={14} color={DS.textMuted} />
                         <Text style={styles.footerTitle}>LuzAlerts v{appVersion}</Text>
-                    </View>
+                    </TouchableOpacity>
                     <Text style={styles.footerText}>Proyecto independiente. No afiliado a la ANDE.</Text>
                 </View>
             </ScrollView>
@@ -501,6 +566,21 @@ const styles = StyleSheet.create({
     },
     section: {
         marginBottom: 4,
+    },
+    modRight: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    modBadge: {
+        backgroundColor: DS.amber,
+        color: DS.ink,
+        borderRadius: 10,
+        fontSize: 11,
+        fontWeight: '800',
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        overflow: 'hidden',
     },
     sectionTitle: {
         color: DS.textMuted,

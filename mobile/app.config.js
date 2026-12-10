@@ -79,6 +79,14 @@ module.exports = {
           color: "#F59E0B",
         },
       ],
+      // Averías con foto (docs/design/averia.md): solo cámara, sin micrófono.
+      [
+        "expo-camera",
+        {
+          cameraPermission: "LuzAlerts usa la cámara para que saques la foto de una avería y avises a tus vecinos.",
+          recordAudioAndroid: false,
+        },
+      ],
     ],
     extra: {
       router: {},
