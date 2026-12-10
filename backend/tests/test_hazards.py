@@ -292,3 +292,22 @@ async def test_delete_my_data_removes_feedback(client, db, mails):
     assert (await client.delete("/users/device-borra-fb/data")).status_code == 204
     after = (await db.execute(select(func.count(FeedbackMessage.id)))).scalar_one()
     assert after == before - 1
+
+
+@pytest.mark.asyncio
+async def test_hidden_hazard_stays_in_flagged_queue_after_reporters_erase(client, db, pushes):
+    from app.models import HazardReport
+    dev = await _user(client, "oculta")
+    hid = (await _create(client, dev)).json()["id"]
+    hdr = await _mod_headers(db)
+    assert (await client.post(f"/moderation/hazards/{hid}/publish", headers=hdr)).status_code == 200
+    for i in range(3):
+        await client.post(f"/hazards/{hid}/flag", json={"device_id": f"device-denuncia-{i}", "reason": "otro"})
+    for i in range(3):
+        await client.delete(f"/users/device-denuncia-{i}/data")
+    h = await db.get(HazardReport, hid)
+    await db.refresh(h)
+    assert h.hidden_by_flags
+    queue = (await client.get("/moderation/hazards", params={"status": "flagged"}, headers=hdr)).json()
+    assert hid in [x["id"] for x in queue]
+    assert (await client.get("/moderation/me", headers=hdr)).json()["flagged"] >= 1

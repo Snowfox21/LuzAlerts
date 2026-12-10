@@ -10,7 +10,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -110,8 +110,15 @@ class Counts(BaseModel):
     flagged: int
 
 
-async def _flagged_ids_query():
-    return select(HazardFlag.hazard_id).where(HazardFlag.resolved_at.is_(None)).distinct()
+def _in_flagged_queue():
+    """Denuncias abiertas, o una avería que quedó oculta por denuncias aunque esas
+    filas ya no estén (p. ej. los que denunciaron usaron «Eliminar mis datos»):
+    sigue esperando una decisión de la moderación."""
+    open_flags = select(HazardFlag.hazard_id).where(HazardFlag.resolved_at.is_(None))
+    return or_(
+        HazardReport.id.in_(open_flags),
+        and_(HazardReport.hidden_by_flags.is_(True), HazardReport.status == HazardStatus.published),
+    )
 
 
 @router.get("/me", response_model=Counts)
@@ -119,8 +126,7 @@ async def me(session: ModerationSession = Depends(require_moderator), db: AsyncS
     """Para la fila «Moderación» de Ajustes: pendientes y denuncias abiertas."""
     pending = (await db.execute(select(func.count(HazardReport.id)).where(
         HazardReport.status == HazardStatus.pending))).scalar_one()
-    flagged = (await db.execute(select(func.count(func.distinct(HazardFlag.hazard_id))).where(
-        HazardFlag.resolved_at.is_(None)))).scalar_one()
+    flagged = (await db.execute(select(func.count(HazardReport.id)).where(_in_flagged_queue()))).scalar_one()
     return Counts(email=session.email, pending=pending, flagged=flagged)
 
 
@@ -164,16 +170,20 @@ async def list_for_moderation(
     if status == "pending":
         q = q.where(HazardReport.status == HazardStatus.pending).order_by(HazardReport.created_at.asc())
     elif status == "flagged":
-        flagged = select(HazardFlag.hazard_id).where(HazardFlag.resolved_at.is_(None))
-        q = q.where(HazardReport.id.in_(flagged)).order_by(HazardReport.published_at.desc())
+        q = q.where(_in_flagged_queue()).order_by(HazardReport.published_at.desc())
     else:
         q = q.where(HazardReport.status == HazardStatus(status)).order_by(HazardReport.reviewed_at.desc()).limit(100)
     rows = (await db.execute(q)).scalars().all()
     return [await _mod_out(db, h) for h in rows]
 
 
-async def _get(db: AsyncSession, hazard_id: int) -> HazardReport:
-    h = await db.get(HazardReport, hazard_id)
+async def _get(db: AsyncSession, hazard_id: int, lock: bool = False) -> HazardReport:
+    # lock: bloquea la fila hasta el commit, para decisiones que no pueden pisarse
+    # (dos moderadores publicando y rechazando la misma a la vez).
+    h = (await db.execute(
+        select(HazardReport).where(HazardReport.id == hazard_id).execution_options(populate_existing=True)
+        .with_for_update() if lock else select(HazardReport).where(HazardReport.id == hazard_id)
+    )).scalar_one_or_none()
     if h is None:
         raise HTTPException(status_code=404, detail="Avería no encontrada")
     return h
@@ -197,7 +207,7 @@ def _log(db, session: ModerationSession, action: str, hazard_id: int, detail: st
 
 @router.post("/hazards/{hazard_id}/publish", response_model=ModHazardOut)
 async def publish(hazard_id: int, session: ModerationSession = Depends(require_moderator), db: AsyncSession = Depends(get_db)):
-    h = await _get(db, hazard_id)
+    h = await _get(db, hazard_id, lock=True)
     if h.status != HazardStatus.pending:
         raise HTTPException(status_code=409, detail="Ya está revisada.")
     now = utcnow()
@@ -216,7 +226,7 @@ class RejectBody(BaseModel):
 
 @router.post("/hazards/{hazard_id}/reject", response_model=ModHazardOut)
 async def reject(hazard_id: int, body: RejectBody, session: ModerationSession = Depends(require_moderator), db: AsyncSession = Depends(get_db)):
-    h = await _get(db, hazard_id)
+    h = await _get(db, hazard_id, lock=True)
     if h.status != HazardStatus.pending:
         raise HTTPException(status_code=409, detail="Ya está revisada.")
     h.status, h.reviewed_at, h.reviewed_by, h.reject_reason = HazardStatus.rejected, utcnow(), session.email, body.reason
