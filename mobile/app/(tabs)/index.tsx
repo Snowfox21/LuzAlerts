@@ -237,6 +237,10 @@ export default function MapScreen() {
         [outages, showResolved],
     );
     const [areaCounts, setAreaCounts] = useState<NearbyCounts | null>(null);
+    // Cuando cambia el punto, los números del punto anterior ya no valen: el
+    // resumen se oculta hasta que lleguen los del nuevo (si el pedido falla, no
+    // queda mostrando datos de otra zona).
+    useEffect(() => { setAreaCounts(null); }, [userPoint?.latitude, userPoint?.longitude]);
     useEffect(() => {
         if (!userPoint) return;
         let alive = true;
