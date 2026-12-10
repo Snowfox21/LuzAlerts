@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { CheckCircle2, Flag, Phone } from 'lucide-react-native';
+import { ChoiceSheet } from '../components/ChoiceSheet';
 import { DS } from '../components/DesignSystem';
 import { getOrCreateDeviceId } from '../utils/device';
 import { parseApiDate } from '../utils/date';
@@ -25,6 +26,7 @@ export function HazardCard({ hazard, onChange, large = false }: {
 }) {
     const [busy, setBusy] = useState(false);
     const [seen, setSeen] = useState<boolean | null>(null);
+    const [flagOpen, setFlagOpen] = useState(false);
     React.useEffect(() => { hasSeenHazard(hazard.id).then(setSeen); }, [hazard.id]);
 
     const address = [hazard.street, hazard.barrio].filter(Boolean).join(', ') || hazard.city || '';
@@ -44,25 +46,26 @@ export function HazardCard({ hazard, onChange, large = false }: {
         }
     };
 
-    const onFlag = () => {
-        Alert.alert('Reportar esta foto', '¿Qué pasa con la foto?', [
-            ...FLAG_REASONS.map(r => ({
-                text: r.label,
-                onPress: async () => {
-                    try {
-                        await flagHazard(hazard.id, await getOrCreateDeviceId(), r.id);
-                        Alert.alert('Gracias', 'La vamos a revisar.');
-                    } catch {
-                        Alert.alert('No se pudo', 'Revisá la conexión y probá de nuevo.');
-                    }
-                },
-            })),
-            { text: 'Cancelar', style: 'cancel' as const },
-        ]);
+    const onFlag = () => setFlagOpen(true);
+    const sendFlag = async (reason: string) => {
+        try {
+            await flagHazard(hazard.id, await getOrCreateDeviceId(), reason as (typeof FLAG_REASONS)[number]['id']);
+            Alert.alert('Gracias', 'La vamos a revisar.');
+        } catch {
+            Alert.alert('No se pudo', 'Revisá la conexión y probá de nuevo.');
+        }
     };
 
     return (
         <View style={styles.wrap}>
+            <ChoiceSheet
+                visible={flagOpen}
+                title="Reportar esta foto"
+                message="¿Qué pasa con la foto?"
+                choices={FLAG_REASONS.map(r => ({ id: r.id, label: r.label }))}
+                onChoose={sendFlag}
+                onClose={() => setFlagOpen(false)}
+            />
             <View style={[styles.top, large && styles.topLarge]}>
                 <Image source={{ uri: hazard.photo_url }} style={large ? styles.photoLarge : styles.photo} accessibilityLabel={`Foto: ${hazard.category_label}`} />
                 <View style={large ? styles.infoLarge : styles.info}>
