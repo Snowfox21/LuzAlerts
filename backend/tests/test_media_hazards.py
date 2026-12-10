@@ -56,6 +56,8 @@ def test_classify_and_place():
 
     assert is_mass_event("Temporal deja sin luz a miles de usuarios")
     assert not is_mass_event("Temporal en el Chaco: lluvias de 80 mm")  # sin impacto en la luz
+    assert not is_mass_event("Temporal obliga a evacuar a miles de familias en Asunción")  # no habla de la luz
+    assert is_mass_event("Tormenta: miles de usuarios de la ANDE sin servicio")
 
     assert extract_place("cayó en la avenida Mcal. López y Brasilia, en Asunción") == {"street": "Mcal. López y Brasilia", "barrio": None}
     assert extract_place("en el barrio San Vicente de Asunción") == {"street": None, "barrio": "San Vicente"}
@@ -147,3 +149,11 @@ async def test_sources_sorted_by_publication(client):
     from app.models import HazardCategory
     h.category = HazardCategory("otra")
     assert [s.outlet for s in to_out(h).sources] == ["Nueva", "Vieja"]
+
+
+async def test_one_article_many_cities(client):
+    both = _item("Temporal deja sin luz a Asunción y Luque", "La ANDE reporta miles de usuarios sin energía.", outlet="RDN")
+    stats = await save_media_hazards([both], geocode=fake_geocode, now=NOW)
+    assert stats["created"] == 2
+    again = await save_media_hazards([both], geocode=fake_geocode, now=NOW)
+    assert again["created"] == 0

@@ -12,7 +12,7 @@ Hay dos tipos.
 | Tipo | Cuándo | En el mapa |
 | --- | --- | --- |
 | **Avería** (`kind=point`) | La nota nombra una avería **y** un lugar concreto: calle (con cruce, si está) o barrio, en una ciudad conocida | El mismo cuadrado naranja con rayo de las averías con foto |
-| **Zona afectada** (`kind=zone`) | Evento masivo: temporal, tormenta, vendaval… **con** impacto amplio en la luz (sin luz, miles de usuarios, «80 % de los clientes», apagón) | Círculo rojo casi transparente, borde punteado, con el marcador de avería al centro |
+| **Zona afectada** (`kind=zone`) | Evento masivo: temporal, tormenta, vendaval… **con** impacto amplio (sin luz, miles de usuarios, «80 % de los clientes», apagón) **y** la nota tiene que hablar de la luz (ANDE, sin luz, energía eléctrica…) | Círculo rojo casi transparente, borde punteado, con el marcador de avería al centro |
 
 - Tipos de avería que cuentan: cable caído, poste caído o inclinado, transformador que
   explotó o se incendió, árbol sobre los cables, árbol caído en la calle.

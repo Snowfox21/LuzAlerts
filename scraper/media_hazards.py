@@ -49,6 +49,13 @@ _MASS_IMPACT_RE = re.compile(
     r"miles de (usuarios|clientes|hogares|familias)|cientos de miles|apag[óo]n)\b",
     re.IGNORECASE,
 )
+# La nota tiene que hablar de la luz: «miles de familias evacuadas» o «80 % de los
+# clientes de la ESSAP» no son un corte.
+_ELECTRIC_RE = re.compile(
+    r"\b(sin luz|sin energ[íi]a|cortes? de (luz|energ[íi]a)|apag[óo]n|ande|energ[íi]a el[ée]ctrica|"
+    r"suministro el[ée]ctrico|servicio el[ée]ctrico|tendido el[ée]ctrico)\b",
+    re.IGNORECASE,
+)
 
 # Ciudades (no departamentos) con el radio de su zona afectada.
 CITY_RADIUS_M: dict[str, int] = {
@@ -84,7 +91,7 @@ def classify(text: str) -> str | None:
 
 
 def is_mass_event(text: str) -> bool:
-    return bool(_MASS_EVENT_RE.search(text) and _MASS_IMPACT_RE.search(text))
+    return bool(_MASS_EVENT_RE.search(text) and _MASS_IMPACT_RE.search(text) and _ELECTRIC_RE.search(text))
 
 
 def looks_relevant(text: str) -> bool:
@@ -208,11 +215,13 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
             HazardReport.source == "media",
             HazardReport.created_at > now - timedelta(hours=2 * settings.HAZARD_MEDIA_HOURS),
         ))).scalars().all()
-        seen_urls = {s.get("url") for h in recent for s in (h.sources or [])}
+        # Clave por nota y lugar: una misma nota puede nombrar varias ciudades.
+        seen = {(s.get("url"), h.kind, h.city) for h in recent for s in (h.sources or [])}
         blocked = [h for h in recent if h.status != HazardStatus.published or h.hidden_by_flags]
 
         for c in cands:
-            if c["source"]["url"] in seen_urls:
+            key = (c["source"]["url"], c["kind"], c["city"])
+            if key in seen:
                 continue
             try:
                 center = await city_center(c["city"])
@@ -256,7 +265,7 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                     if c["source"]["url"] in urls:
                         continue  # la misma nota leída otra vez no extiende la vida
                     existing.sources = [*(existing.sources or []), c["source"]]
-                    seen_urls.add(c["source"]["url"])
+                    seen.add(key)
                     existing.refreshed_at = max(existing.refreshed_at or existing.published_at, c["published"])
                     stats["refreshed"] += 1
                     continue
@@ -270,7 +279,7 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                     refreshed_at=c["published"],
                 ))
                 await session.flush()
-                seen_urls.add(c["source"]["url"])
+                seen.add(key)
                 stats["created"] += 1
             except Exception as e:
                 logger.warning("Avería de medios %s (%s) no guardada: %s", c.get("title"), c["kind"], e)
