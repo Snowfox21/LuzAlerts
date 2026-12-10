@@ -168,11 +168,14 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
     const index = open && items ? items.indexOf(open) : -1;
 
     const afterAction = (updated: ModHazard, advance: boolean) => {
+        // ¿Sigue en esta cola? (igual que el backend: en Denuncias también las
+        // ocultas por denuncias, aunque ya no tengan filas abiertas)
+        const stillHere = tab === 'pending' ? updated.status === 'pending'
+            : tab === 'flagged' ? updated.status === 'published' && (Object.keys(updated.flags).length > 0 || updated.hidden_by_flags)
+            : updated.status === 'published';
+        const wasHere = !!items?.some(h => h.id === updated.id);
         setItems(list => {
             if (!list) return list;
-            const stillHere = tab === 'pending' ? updated.status === 'pending'
-                : tab === 'flagged' ? Object.keys(updated.flags).length > 0
-                : updated.status === 'published';
             const next = stillHere ? list.map(h => (h.id === updated.id ? updated : h)) : list.filter(h => h.id !== updated.id);
             if (advance && !stillHere) {
                 // al terminar pasa sola a la siguiente
@@ -182,7 +185,9 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
             }
             return next;
         });
-        if (tab !== 'published') setCounts(c => ({ ...c, [tab]: Math.max(0, c[tab] - 1) }));
+        // El contador baja solo si la avería salió de esta cola: editar la
+        // categoría o las zonas tapadas no la saca.
+        if (tab !== 'published' && wasHere && !stillHere) setCounts(c => ({ ...c, [tab]: Math.max(0, c[tab] - 1) }));
     };
 
     if (open) {
@@ -383,8 +388,8 @@ function Review({ hazard, position, flaggedTab, bottom, onBack, onDone, onUnauth
             <View style={[styles.actions, { paddingBottom: bottom + 12 }]}>
                 {flaggedTab ? (
                     <>
-                        <ActionBtn label="Mantener" onPress={() => run(() => resolveFlags(hazard.id, 'keep'), true)} disabled={busy} />
-                        <ActionBtn label="Quitar foto" danger onPress={() => run(() => resolveFlags(hazard.id, 'remove_photo'), true)} disabled={busy} />
+                        <ActionBtn label="Mantener" onPress={() => run(() => resolveFlags(hazard.id, 'keep'), true)} disabled={busy || boxes !== null} />
+                        <ActionBtn label="Quitar foto" danger onPress={() => run(() => resolveFlags(hazard.id, 'remove_photo'), true)} disabled={busy || boxes !== null} />
                         <ActionBtn label="Quitar avería" danger onPress={() => run(() => resolveFlags(hazard.id, 'remove'), true)} disabled={busy} />
                     </>
                 ) : hazard.status === 'pending' ? (
