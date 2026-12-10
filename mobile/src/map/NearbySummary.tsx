@@ -1,9 +1,9 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ChevronRight, MapPin, Zap } from 'lucide-react-native';
-import { Outage, OutageSource, OutageStatus } from '../api/types';
+import { Outage, OutageStatus } from '../api/types';
+import apiClient from '../api/client';
 import { CHROME_MAX_FONT_SCALE, DS } from '../components/DesignSystem';
-import { distanceMeters } from '../utils/geo';
 
 /**
  * Resumen «Cerca tuyo» arriba del mapa: cuántos cortes activos, programados y
@@ -20,13 +20,19 @@ export interface NearbyCounts {
     reports: number;
 }
 
-export function countNearby(outages: Outage[], latitude: number, longitude: number): NearbyCounts {
-    const counts: NearbyCounts = { active: 0, planned: 0, reports: 0 };
-    for (const o of outages) {
-        if (o.latitude == null || o.longitude == null) continue;
-        if (distanceMeters(latitude, longitude, o.latitude, o.longitude) > NEARBY_RADIUS_M) continue;
-        if (o.source === OutageSource.CROWDSOURCE) counts.reports += 1;
-        else if (o.status === OutageStatus.ACTIVE) counts.active += 1;
+/**
+ * Cuenta con datos pedidos por radio al backend: las listas generales del mapa
+ * traen solo las 200 filas más nuevas del país, y filtrar eso por distancia
+ * podía perder los cortes cercanos más viejos.
+ */
+export async function fetchNearbyCounts(latitude: number, longitude: number): Promise<NearbyCounts> {
+    const [outages, reports] = await Promise.all([
+        apiClient.get<Outage[]>('/outages/', { params: { lat: latitude, lon: longitude, radius_m: NEARBY_RADIUS_M } }),
+        apiClient.get<unknown[]>('/reports/', { params: { latitude, longitude, radius_m: NEARBY_RADIUS_M } }),
+    ]);
+    const counts: NearbyCounts = { active: 0, planned: 0, reports: (reports.data || []).length };
+    for (const o of outages.data || []) {
+        if (o.status === OutageStatus.ACTIVE) counts.active += 1;
         else if (o.status === OutageStatus.PLANNED) counts.planned += 1;
     }
     return counts;
