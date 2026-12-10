@@ -179,7 +179,13 @@ export default function MapScreen() {
                     setUserPoint({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
                 }
                 // GPS отвечает асинхронно и может опоздать к фокусу из пуша.
-                if (explicitFocusRef.current) return;
+                if (explicitFocusRef.current) {
+                    if (!gpsOk) {
+                        const home = await getHomeZone();
+                        if (home) setUserPoint({ latitude: home.latitude, longitude: home.longitude });
+                    }
+                    return;
+                }
                 if (pos && gpsOk) {
                     saveRegion({
                         latitude: pos.coords.latitude,
