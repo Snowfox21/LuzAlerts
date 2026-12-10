@@ -13,8 +13,9 @@ export function useLocationFix(): { fix: Fix | null; error: string | null } {
         let alive = true;
         (async () => {
             const { status } = await Location.requestForegroundPermissionsAsync();
-            if (status !== 'granted') { if (alive) setError('Activá la ubicación para mandar la avería.'); return; }
-            sub = await Location.watchPositionAsync(
+            if (!alive) return;
+            if (status !== 'granted') { setError('Activá la ubicación para mandar la avería.'); return; }
+            const watcher = await Location.watchPositionAsync(
                 { accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 2 },
                 pos => {
                     if (!alive) return;
@@ -26,6 +27,9 @@ export function useLocationFix(): { fix: Fix | null; error: string | null } {
                     setFix({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy ?? null });
                 },
             );
+            // Si la pantalla se cerró mientras arrancaba, el GPS no queda prendido.
+            if (!alive) { watcher.remove(); return; }
+            sub = watcher;
         })().catch(() => { if (alive) setError('No pudimos obtener tu ubicación.'); });
         return () => { alive = false; sub?.remove(); };
     }, []);
