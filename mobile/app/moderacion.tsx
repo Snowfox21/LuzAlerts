@@ -184,6 +184,9 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
     if (open) {
         return (
             <Review
+                // Una instancia por avería: zonas tapadas a medio guardar, menú de
+                // rechazo o foto no pasan a la siguiente.
+                key={open.id}
                 hazard={open}
                 position={`${index + 1} de ${items?.length ?? 0}`}
                 flaggedTab={tab === 'flagged'}

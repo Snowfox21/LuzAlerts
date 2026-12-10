@@ -600,7 +600,9 @@ export default function MapScreen() {
                         <HazardCard
                             hazard={selectedHazard}
                             onChange={updated => {
-                                setSelectedHazard(updated);
+                                // La respuesta puede llegar después de elegir otra cosa:
+                                // solo se actualiza la tarjeta si sigue abierta esa avería.
+                                setSelectedHazard(prev => (prev?.id === updated.id ? updated : prev));
                                 setHazards(list => list.map(h => (h.id === updated.id ? updated : h)));
                             }}
                         />
