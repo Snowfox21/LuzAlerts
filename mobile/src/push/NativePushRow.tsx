@@ -18,7 +18,13 @@ export function NativePushRow() {
 
     const refresh = useCallback(async () => {
         const p = await Notifications.getPermissionsAsync();
-        setState(p.status === 'granted' ? 'granted' : p.canAskAgain ? 'ask' : 'blocked');
+        const next = p.status === 'granted' ? 'granted' : p.canAskAgain ? 'ask' : 'blocked';
+        setState(prev => {
+            // Lo habilitó en los ajustes del teléfono y volvió: se registra el token ya,
+            // sin esperar a reiniciar la app.
+            if (next === 'granted' && prev !== null && prev !== 'granted') registerDevice();
+            return next;
+        });
     }, []);
 
     useEffect(() => {
