@@ -12,9 +12,8 @@ from app.config import settings
 from app.models import (
     HazardCategory, HazardReport, HazardStatus, Outage, OutageSource, OutageStatus, User, UserReport,
 )
-from app.moderation_auth import utcnow
 from app.notifications import _drop_web_push_subscriptions, _send_expo_push, _send_web_push
-from app.report_lifecycle import active_report_clause
+from app.report_lifecycle import active_report_clause, utcnow_naive as utcnow
 
 logger = logging.getLogger(__name__)
 
