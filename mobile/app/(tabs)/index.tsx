@@ -294,6 +294,10 @@ export default function MapScreen() {
         tipCheckedRef.current = true;
         AsyncStorage.getItem(HAZARD_TIP_KEY).then(seen => { if (!seen) setHazardTip(near); }).catch(() => {});
     }, [hazards, userPoint]);
+    // Si la avería del globo se cerró o la quitaron, el globo se va con ella.
+    useEffect(() => {
+        if (hazardTip && !hazards.some(h => h.id === hazardTip.id)) setHazardTip(null);
+    }, [hazards, hazardTip]);
 
     // Al volver de Ajustes con otra «Mi zona», el resumen la sigue (las pestañas
     // no se desmontan, así que el efecto inicial no vuelve a correr).
