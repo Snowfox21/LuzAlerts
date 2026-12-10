@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ChevronRight, MapPin, Zap } from 'lucide-react-native';
-import { Outage, OutageSource, OutageStatus } from '../api/types';
+import { Outage, OutageStatus } from '../api/types';
+import apiClient from '../api/client';
 import { CHROME_MAX_FONT_SCALE, DS } from '../components/DesignSystem';
 import { distanceMeters } from '../utils/geo';
 import { HAZARD_BG, HAZARD_COLOR } from '../hazards/api';
@@ -22,24 +23,27 @@ export interface NearbyCounts {
     averias: number;
 }
 
-export function countNearby(
-    outages: Outage[],
-    latitude: number,
-    longitude: number,
-    hazards: { latitude: number; longitude: number }[] = [],
-): NearbyCounts {
-    const counts: NearbyCounts = { active: 0, planned: 0, reports: 0, averias: 0 };
-    for (const h of hazards) {
-        if (distanceMeters(latitude, longitude, h.latitude, h.longitude) <= NEARBY_RADIUS_M) counts.averias += 1;
-    }
-    for (const o of outages) {
-        if (o.latitude == null || o.longitude == null) continue;
-        if (distanceMeters(latitude, longitude, o.latitude, o.longitude) > NEARBY_RADIUS_M) continue;
-        if (o.source === OutageSource.CROWDSOURCE) counts.reports += 1;
-        else if (o.status === OutageStatus.ACTIVE) counts.active += 1;
+/**
+ * Cuenta con datos pedidos por radio al backend: las listas generales del mapa
+ * traen solo las 200 filas más nuevas del país, y filtrar eso por distancia
+ * podía perder los cortes cercanos más viejos.
+ */
+export async function fetchNearbyCounts(latitude: number, longitude: number): Promise<NearbyCounts> {
+    const [outages, reports] = await Promise.all([
+        apiClient.get<Outage[]>('/outages/', { params: { lat: latitude, lon: longitude, radius_m: NEARBY_RADIUS_M } }),
+        apiClient.get<unknown[]>('/reports/', { params: { latitude, longitude, radius_m: NEARBY_RADIUS_M } }),
+    ]);
+    const counts: NearbyCounts = { active: 0, planned: 0, reports: (reports.data || []).length, averias: 0 };
+    for (const o of outages.data || []) {
+        if (o.status === OutageStatus.ACTIVE) counts.active += 1;
         else if (o.status === OutageStatus.PLANNED) counts.planned += 1;
     }
     return counts;
+}
+
+/** Averías a menos de NEARBY_RADIUS_M. /hazards/ trae todas las visibles (sin límite). */
+export function countHazardsNearby(latitude: number, longitude: number, hazards: { latitude: number; longitude: number }[]): number {
+    return hazards.filter(h => distanceMeters(latitude, longitude, h.latitude, h.longitude) <= NEARBY_RADIUS_M).length;
 }
 
 function Pill({ n, one, many, color, bg }: { n: number; one: string; many: string; color: string; bg: string }) {

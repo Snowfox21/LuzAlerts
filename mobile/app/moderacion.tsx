@@ -6,6 +6,7 @@ import {
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Check, LogOut, Shield } from 'lucide-react-native';
+import { ChoiceSheet } from '../src/components/ChoiceSheet';
 import { DS } from '../src/components/DesignSystem';
 import { CATEGORIES, HAZARD_BG, HAZARD_COLOR } from '../src/hazards/api';
 import {
@@ -276,15 +277,23 @@ function Review({ hazard, position, flaggedTab, bottom, onBack, onDone, onUnauth
         }
     };
 
-    const changeCategory = () => Alert.alert('Cambiar categoría', undefined, [
-        ...CATEGORIES.map(c => ({ text: c.label, onPress: () => run(() => editHazard(hazard.id, { category: c.id }), false) })),
-        { text: 'Cancelar', style: 'cancel' as const },
-    ]);
+    const [categoryOpen, setCategoryOpen] = useState(false);
+    const changeCategory = () => setCategoryOpen(true);
 
+    // La foto se muestra entera (marco con la proporción de la foto), así que las
+    // coordenadas del toque relativas al marco son fracciones de la foto, que es
+    // lo que espera blur_boxes. Con un marco 3:2 y «cover» una foto vertical
+    // salía recortada y el cuadrado tapaba otra zona.
+    const [aspect, setAspect] = useState(3 / 2);
     // Tapar a mano: cada toque agrega un cuadrado (20 % del ancho) centrado ahí.
     const addBox = (e: GestureResponderEvent) => {
         if (!boxes) return;
-        const { locationX, locationY } = e.nativeEvent;
+        // En la web locationX/Y llegan vacíos: se calculan con el rectángulo del marco.
+        const ne = e.nativeEvent as typeof e.nativeEvent & { clientX?: number; clientY?: number };
+        const rect = (e.currentTarget as unknown as { getBoundingClientRect?: () => DOMRect }).getBoundingClientRect?.();
+        const locationX = typeof ne.locationX === 'number' ? ne.locationX : rect && ne.clientX != null ? ne.clientX - rect.left : NaN;
+        const locationY = typeof ne.locationY === 'number' ? ne.locationY : rect && ne.clientY != null ? ne.clientY - rect.top : NaN;
+        if (!Number.isFinite(locationX) || !Number.isFinite(locationY)) return;
         const w = 0.2, h = 0.2 * (photoSize.w / photoSize.h);
         const x = Math.min(Math.max(locationX / photoSize.w - w / 2, 0), 1 - w);
         const y = Math.min(Math.max(locationY / photoSize.h - h / 2, 0), 1 - Math.min(h, 1));
@@ -309,8 +318,16 @@ function Review({ hazard, position, flaggedTab, bottom, onBack, onDone, onUnauth
                     <Text style={styles.reviewTitle}>{hazard.category_label}</Text>
                     <Text style={styles.link} onPress={changeCategory}>Cambiar</Text>
                 </View>
-                <Pressable onPress={addBox} disabled={!boxes} onLayout={e => setPhotoSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-                    <ModPhoto id={hazard.id} variant={boxes ? 'original' : variant} bust={bust} style={styles.reviewPhoto} />
+                <ChoiceSheet
+                    visible={categoryOpen}
+                    title="Cambiar categoría"
+                    choices={CATEGORIES.map(c => ({ id: c.id, label: c.label }))}
+                    selected={hazard.category}
+                    onChoose={id => run(() => editHazard(hazard.id, { category: id as (typeof CATEGORIES)[number]['id'] }), false)}
+                    onClose={() => setCategoryOpen(false)}
+                />
+                <Pressable onPress={addBox} disabled={!boxes} style={[styles.reviewFrame, { aspectRatio: aspect }]} onLayout={e => setPhotoSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+                    <ModPhoto id={hazard.id} variant={boxes ? 'original' : variant} bust={bust} style={styles.reviewPhoto} onAspect={setAspect} />
                     {boxes?.map((b, i) => (
                         <View key={i} pointerEvents="none" style={[styles.box, { left: b[0] * photoSize.w, top: b[1] * photoSize.h, width: b[2] * photoSize.w, height: b[3] * photoSize.h }]} />
                     ))}
@@ -444,7 +461,8 @@ const styles = StyleSheet.create({
     reviewHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     chip: { backgroundColor: HAZARD_BG, color: HAZARD_COLOR, fontSize: 11, fontWeight: '800', letterSpacing: 0.8, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, overflow: 'hidden' },
     reviewTitle: { color: DS.text, fontSize: 18, fontWeight: '800', flex: 1 },
-    reviewPhoto: { width: '100%', aspectRatio: 3 / 2, borderRadius: 12 },
+    reviewFrame: { width: '100%', alignSelf: 'center', borderRadius: 12, overflow: 'hidden', backgroundColor: DS.surfaceVar },
+    reviewPhoto: { width: '100%', height: '100%' },
     box: { position: 'absolute', borderWidth: 2, borderColor: DS.amber, backgroundColor: 'rgba(251,191,36,0.25)' },
     toolRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
     toolHint: { color: DS.textMid, fontSize: 12, flexBasis: '100%' },
