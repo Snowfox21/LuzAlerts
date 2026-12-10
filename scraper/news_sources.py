@@ -155,6 +155,8 @@ _XML_ACCEPT = "application/rss+xml, application/xml, text/xml, */*"
 # directo da 429/403. Vacío = sin respaldo.
 _FALLBACK_PROXY = os.environ.get("NEWS_FALLBACK_PROXY") or os.environ.get("ANDE_FALLBACK_PROXY") or None
 _BLOCKED = (403, 429)
+# Errores del servidor que suelen ser pasajeros: se reintentan como los de red.
+_TRANSIENT = (500, 502, 503, 504)
 # Retry-After más largo que esto: no se espera, se deja para la próxima corrida (4 h).
 _MAX_RETRY_AFTER = 30.0
 
@@ -207,15 +209,24 @@ class _Fetcher:
         return self._proxied
 
     async def _get(self, client: httpx.AsyncClient, label: str, url: str, via: str) -> httpx.Response | None:
-        """GET con hasta 3 intentos ante errores de red; 429/403 se devuelven tal cual."""
+        """GET con hasta 3 intentos ante errores de red o 5xx transitorios.
+
+        429/403 y los demás 4xx se devuelven tal cual (sin reintento). Si el 5xx
+        persiste, se devuelve la última respuesta y el llamador la registra.
+        """
         for attempt in range(3):
             try:
-                return await client.get(url)
+                resp = await client.get(url)
             except httpx.HTTPError as e:
                 if attempt == 2:
                     logger.warning("%s (%s) %s fetch failed: %s: %s", label, url, via, type(e).__name__, e)
                     return None
                 await asyncio.sleep(2)
+                continue
+            if resp.status_code in _TRANSIENT and attempt < 2:
+                await asyncio.sleep(2)
+                continue
+            return resp
         return None
 
     async def fetch(self, label: str, url: str) -> bytes | None:

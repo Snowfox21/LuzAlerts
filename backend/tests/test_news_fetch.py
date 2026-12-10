@@ -92,6 +92,23 @@ async def test_not_found_is_not_retried_via_tunnel(transports):
     assert calls == {"direct": [FEED], "tunnel": []}
 
 
+async def test_transient_5xx_is_retried_directly(transports):
+    calls, answers, sleeps = transports
+    answers["direct"] += [httpx.Response(503), httpx.Response(502)]
+    async with news_sources._Fetcher() as f:
+        assert await f.fetch("RSS ABC", FEED) == b"<rss/>"
+    assert calls == {"direct": [FEED] * 3, "tunnel": []}
+    assert sleeps == [2, 2]
+
+
+async def test_persistent_5xx_gives_up_after_three_tries(transports):
+    calls, answers, _ = transports
+    answers["direct"] += [httpx.Response(503)] * 3
+    async with news_sources._Fetcher() as f:
+        assert await f.fetch("RSS ABC", FEED) is None
+    assert calls == {"direct": [FEED] * 3, "tunnel": []}
+
+
 def test_retry_after_http_date_in_past_is_zero():
     resp = httpx.Response(429, headers={"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"})
     assert news_sources._retry_after_seconds(resp, default=5.0) == 0.0
