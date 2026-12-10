@@ -78,6 +78,10 @@ async def verify(request: Request, body: VerifyBody, db: AsyncSession = Depends(
     code = (await db.execute(
         select(ModerationCode).where(ModerationCode.email == email, ModerationCode.used_at.is_(None))
         .order_by(ModerationCode.created_at.desc()).limit(1)
+        # Bloqueo hasta el commit: verificaciones simultáneas del mismo correo se
+        # hacen de a una, así no se pasan del máximo de intentos ni un mismo
+        # código abre dos sesiones.
+        .with_for_update()
     )).scalar_one_or_none()
     if code is None or code.expires_at < utcnow() or code.attempts >= settings.MODERATION_CODE_MAX_ATTEMPTS:
         raise bad
