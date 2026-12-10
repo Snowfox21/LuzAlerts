@@ -299,6 +299,10 @@ function MediaItem({ hazard, flaggedTab, onDone, onUnauthorized }: {
                         <Text style={styles.mediaSourceText} numberOfLines={2}>FUENTE EXTERNA · {outlets}</Text>
                     </View>
                     {flaggedTab && <Text style={styles.itemFlag}>{Object.values(hazard.flags).reduce((a, b) => a + b, 0)} denuncias{hazard.hidden_by_flags ? ' · oculta' : ''}</Text>}
+                    {/* Los motivos, para decidir sin abrir nada (lo de medios no tiene revisión). */}
+                    {flaggedTab && Object.entries(hazard.flags).map(([k, n]) => (
+                        <Text key={k} style={styles.flagLine}>{n} × {FLAG_LABELS[k] ?? k}</Text>
+                    ))}
                 </View>
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
