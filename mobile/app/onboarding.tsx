@@ -14,6 +14,7 @@ import { getHomeZone } from '../src/utils/homeZone';
 import { HAZARD_BG, HAZARD_COLOR } from '../src/hazards/api';
 import { markNewsSeen } from '../src/news/news';
 import { deferPermissions } from '../src/utils/permissionsDeferred';
+import { registerDevice } from '../src/hooks/useDeviceSetup';
 import { CABLE_BANNER_IMAGE } from '../src/hazards/examples';
 
 export const ONBOARDING_KEY = '@luzalerts_onboarding_done';
@@ -152,6 +153,8 @@ export default function OnboardingScreen() {
             await deferPermissions();
         }
         await AsyncStorage.setItem(ONBOARDING_KEY, '1');
+        // Al arrancar todavía no había permiso: se registra el token ahora.
+        registerDevice();
         // Quien recién instala ya vio todo acá: la hoja de novedades no le sale.
         await markNewsSeen();
 
