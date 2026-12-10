@@ -15,7 +15,7 @@ import { darkMapStyle } from '../../src/theme/mapStyle';
 import { getHomeZone, isWithinParaguay } from '../../src/utils/homeZone';
 import { shareOutage } from '../../src/share/outageShare';
 import { WhatsAppButton } from '../../src/share/WhatsAppButton';
-import { NearbyCounts, NearbySummary, countHazardsNearby, fetchNearbyCounts } from '../../src/map/NearbySummary';
+import { NEARBY_RADIUS_M, NearbyCounts, NearbySummary, countHazardsNearby, fetchNearbyCounts } from '../../src/map/NearbySummary';
 import { useShowResolved } from '../../src/utils/showResolved';
 import { reverseGeocode } from '../../src/utils/reverseGeocode';
 import { fetchHazards, Hazard, HAZARD_COLOR, isZone, ZONE_COLOR } from '../../src/hazards/api';
@@ -24,6 +24,8 @@ import { HazardMarkerIcon } from '../../src/hazards/HazardMarker';
 import { ReportChooser } from '../../src/hazards/ReportChooser';
 import { WhatsNewSheet } from '../../src/news/WhatsNewSheet';
 import { markNewsSeen, shouldShowNews } from '../../src/news/news';
+import { arePermissionsDeferred, clearPermissionsDeferred } from '../../src/utils/permissionsDeferred';
+import { distanceMeters } from '../../src/utils/geo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Globo «Una avería cerca tuyo» (docs/design/averia.md, 8): una sola vez.
@@ -174,11 +176,6 @@ export default function MapScreen() {
             try {
                 const fetchedHazards = await fetchHazards();
                 setHazards(fetchedHazards);
-                if (fetchedHazards.length > 0) {
-                    AsyncStorage.getItem(HAZARD_TIP_KEY).then(seen => {
-                        if (!seen) setHazardTip(fetchedHazards[0]);
-                    }).catch(() => {});
-                }
                 // Si la elegida ya no está (se cerró o la quitaron), se cierra la tarjeta.
                 setSelectedHazard(prev => (prev ? fetchedHazards.find(h => h.id === prev.id) ?? null : null));
             } catch (err) {
@@ -204,7 +201,11 @@ export default function MapScreen() {
         fetchOutages();
         (async () => {
             try {
-                const { status } = await Location.requestForegroundPermissionsAsync();
+                // Si en el onboarding dijo «Ahora no», acá no se pregunta: solo se usa
+                // la ubicación si ya hay permiso.
+                const { status } = (await arePermissionsDeferred())
+                    ? await Location.getForegroundPermissionsAsync()
+                    : await Location.requestForegroundPermissionsAsync();
                 const pos = status === 'granted'
                     ? (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }))
                     : null;
@@ -253,6 +254,10 @@ export default function MapScreen() {
         [outages, showResolved],
     );
     const [areaCounts, setAreaCounts] = useState<NearbyCounts | null>(null);
+    // Cuando cambia el punto, los números del punto anterior ya no valen: el
+    // resumen se oculta hasta que lleguen los del nuevo (si el pedido falla, no
+    // queda mostrando datos de otra zona).
+    useEffect(() => { setAreaCounts(null); }, [userPoint?.latitude, userPoint?.longitude]);
     useEffect(() => {
         if (!userPoint) return;
         let alive = true;
@@ -268,6 +273,17 @@ export default function MapScreen() {
             : null),
         [areaCounts, hazards, userPoint],
     );
+
+    // Globo de la primera avería: solo si hay una a menos de NEARBY_RADIUS_M del
+    // punto del resumen (GPS o «Mi zona»); una lejana no es «cerca tuyo».
+    const tipCheckedRef = useRef(false);
+    useEffect(() => {
+        if (tipCheckedRef.current || !userPoint || hazards.length === 0) return;
+        const near = hazards.find(h => distanceMeters(userPoint.latitude, userPoint.longitude, h.latitude, h.longitude) <= NEARBY_RADIUS_M);
+        if (!near) return;
+        tipCheckedRef.current = true;
+        AsyncStorage.getItem(HAZARD_TIP_KEY).then(seen => { if (!seen) setHazardTip(near); }).catch(() => {});
+    }, [hazards, userPoint]);
 
     // Al volver de Ajustes con otra «Mi zona», el resumen la sigue (las pestañas
     // no se desmontan, así que el efecto inicial no vuelve a correr).
@@ -384,6 +400,7 @@ export default function MapScreen() {
     };
 
     const centerOnUser = async () => {
+        clearPermissionsDeferred();
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted') return;
         const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });

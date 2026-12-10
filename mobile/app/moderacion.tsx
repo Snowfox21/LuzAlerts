@@ -447,7 +447,9 @@ function Review({ hazard, position, flaggedTab, bottom, onBack, onDone, onUnauth
                 ) : hazard.status === 'pending' ? (
                     <>
                         <ActionBtn label="Rechazar" danger onPress={() => setRejectOpen(true)} disabled={busy} />
-                        <ActionBtn label="Publicar" primary wide onPress={() => run(() => publishHazard(hazard.id), true)} disabled={busy} />
+                        {/* Mientras se tapan zonas, los cuadrados solo existen acá: primero
+                            «Guardar» (o «Cancelar»), después publicar. */}
+                        <ActionBtn label="Publicar" primary wide onPress={() => run(() => publishHazard(hazard.id), true)} disabled={busy || boxes !== null} />
                     </>
                 ) : (
                     <ActionBtn label="Quitar avería" danger onPress={() => run(() => resolveFlags(hazard.id, 'remove'), true)} disabled={busy} />

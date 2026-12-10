@@ -13,6 +13,7 @@ import { TrackedPlacesEditor } from '../src/places/TrackedPlacesEditor';
 import { getHomeZone } from '../src/utils/homeZone';
 import { HAZARD_BG, HAZARD_COLOR } from '../src/hazards/api';
 import { markNewsSeen } from '../src/news/news';
+import { deferPermissions } from '../src/utils/permissionsDeferred';
 import { CABLE_BANNER_IMAGE } from '../src/hazards/examples';
 
 export const ONBOARDING_KEY = '@luzalerts_onboarding_done';
@@ -147,6 +148,8 @@ export default function OnboardingScreen() {
                 Notifications.requestPermissionsAsync(),
                 Location.requestForegroundPermissionsAsync(),
             ]);
+        } else {
+            await deferPermissions();
         }
         await AsyncStorage.setItem(ONBOARDING_KEY, '1');
         // Quien recién instala ya vio todo acá: la hoja de novedades no le sale.
