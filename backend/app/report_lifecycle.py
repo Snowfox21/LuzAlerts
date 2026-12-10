@@ -1,14 +1,15 @@
 """Жизненный цикл пользовательской метки: закрытие автором и автозакрытие по сроку.
 
-Метка "нет света" живет ограниченное время: через REPORT_AUTO_RESOLVE_HOURS часов
-она заведомо неактуальна и считается закрытой, даже если автор про нее забыл.
+Метка живет REPORT_AUTO_RESOLVE_HOURS часов с последнего подтверждения
+(last_confirmed_at; если подтверждений не было — с created_at). Потом она
+считается закрытой, даже если автор про нее забыл.
 
 Здесь собраны срок жизни, SQL-условие "метка активна" и оверлей для чтения —
 чтобы литерал срока не размазывался по роутерам и по крауд-сорсу.
 """
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_
+from sqlalchemy import and_, func
 
 from app.config import settings
 from app.models import UserReport
@@ -29,13 +30,22 @@ def auto_resolve_after() -> timedelta:
 
 
 def expiry_cutoff(now: datetime | None = None) -> datetime:
-    """Метки, созданные не позже этого момента, уже просрочены."""
+    """Метки, подтвержденные (или созданные) не позже этого момента, уже просрочены."""
     return (now or utcnow_naive()) - auto_resolve_after()
 
 
-def expires_at(created_at: datetime) -> datetime:
+def alive_since_column():
+    """SQL: с какого момента считается срок метки."""
+    return func.coalesce(UserReport.last_confirmed_at, UserReport.created_at)
+
+
+def alive_since(report: UserReport) -> datetime:
+    return report.last_confirmed_at or report.created_at
+
+
+def expires_at(report: UserReport) -> datetime:
     """Момент, в который метка протухает."""
-    return created_at + auto_resolve_after()
+    return alive_since(report) + auto_resolve_after()
 
 
 def active_report_clause(now: datetime | None = None):
@@ -48,7 +58,7 @@ def active_report_clause(now: datetime | None = None):
     return and_(
         UserReport.is_active == True,  # noqa: E712 — SQL-выражение, не питоновский bool
         UserReport.resolved_at.is_(None),
-        UserReport.created_at > expiry_cutoff(now),
+        alive_since_column() > expiry_cutoff(now),
     )
 
 
@@ -59,7 +69,7 @@ def apply_auto_resolution(report: UserReport, now: datetime | None = None) -> Us
     Значение совпадает с тем, что запишет фоновая задача, потому что оба
     считают его как created_at + срок, а не по времени прогона.
     """
-    if report.resolved_at is None and report.created_at <= expiry_cutoff(now):
-        report.resolved_at = expires_at(report.created_at)
+    if report.resolved_at is None and alive_since(report) <= expiry_cutoff(now):
+        report.resolved_at = expires_at(report)
         report.resolved_reason = RESOLUTION_AUTO
     return report

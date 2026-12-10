@@ -1,5 +1,10 @@
 # Recordatorio «¿Volvió la luz?» (24 h)
 
+> **Cambió el 2026-12-10** ([modo-temporal.md](modo-temporal.md)): los reportes vecinales
+> vencen 12 h después de su última confirmación, y el aviso sale a las 10 h («¿Sigue sin
+> luz?»), uno por ciclo; «Todavía no» pasó a ser «Sigo sin luz» y renueva las 12 h. Lo
+> que sigue describe la versión de 24 h; donde difiera, manda modo-temporal.md.
+
 Fuente de verdad para el recordatorio al autor de un reporte que sigue abierto. Diseño
 en el canvas de Claude Design, página «LuzAlerts Screens», sección «Recordatorio:
 ¿volvió la luz? (24 h)»; el dueño lo aprobó para pasar a código el 19/11/2026. Capturas en

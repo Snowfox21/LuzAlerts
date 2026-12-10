@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import apiClient from '../../src/api/client';
 import { confirmAndResolveReport, corroborateReport, getCorroborateErrorCopy, resolveReportHandlingErrors } from '../../src/api/reports';
 import { ReminderBanner, ReminderClosedNotice } from '../../src/report/ReminderBanner';
+import { stillReport } from '../../src/temporal/api';
 import { dismissReminder, isReminderDismissed } from '../../src/utils/reminderDismissed';
 import { ShareBlock } from '../../src/share/ShareBlock';
 import { AndeComplaintCard } from '../../src/ande/AndeComplaintCard';
@@ -30,6 +31,8 @@ interface Report {
     comment: string | null;
     confirmed: boolean;
     created_at: string;
+    // Última confirmación (vence 12 h después); null si nunca se confirmó.
+    last_confirmed_at?: string | null;
     resolved: boolean;
     resolved_at: string | null;
     resolved_reason?: 'author' | 'auto' | null;
@@ -46,7 +49,9 @@ interface Report {
 // Desde cuántas horas de creado el reporte propio muestra el recordatorio
 // "¿Ya volvió la luz?". Coincide con REPORT_REMINDER_HOURS del backend, que
 // a esa misma hora manda el push.
-const REMINDER_AFTER_MS = 24 * 60 * 60 * 1000;
+const REMINDER_AFTER_MS = 10 * 60 * 60 * 1000;
+// Vence 12 h después de la última confirmación (REPORT_AUTO_RESOLVE_HOURS).
+const EXPIRES_AFTER_MS = 12 * 60 * 60 * 1000;
 
 // Столько независимых репортов в радиусе 500 м подтверждают отключение.
 // Значение совпадает с REPORT_THRESHOLD на бэкенде.
@@ -196,10 +201,17 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
         });
     };
 
-    const handleReminderNo = () => {
+    const handleReminderNo = async () => {
         if (!report) return;
+        const reportId = report.id;
         setReminderDismissed(true);
-        dismissReminder(report.id);
+        try {
+            // «Sigo sin luz» renueva las 12 h en el servidor.
+            const r = await stillReport(reportId);
+            setReport(prev => (prev?.id === reportId ? { ...prev, last_confirmed_at: r.last_confirmed_at } : prev));
+        } catch {
+            dismissReminder(reportId);
+        }
     };
 
     const handleCorroborate = async () => {
@@ -345,8 +357,11 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
     const missing = threshold - confirmations;
     // El banner sale en el reporte propio que sigue abierto a las 24 h, se
     // llegue desde el push o desde la lista, hasta que el autor conteste.
-    const createdAt = parseApiDate(report.created_at);
-    const reminderDue = createdAt !== null && Date.now() - createdAt.getTime() >= REMINDER_AFTER_MS;
+    const createdAt = parseApiDate(report.last_confirmed_at ?? report.created_at);
+    const sinceMs = createdAt !== null ? Date.now() - createdAt.getTime() : 0;
+    const reminderDue = createdAt !== null && sinceMs >= REMINDER_AFTER_MS && sinceMs < EXPIRES_AFTER_MS;
+    const reminderHours = Math.floor(sinceMs / 3600000);
+    const reminderLeft = Math.max(1, Math.ceil((EXPIRES_AFTER_MS - sinceMs) / 3600000));
     const showReminder = reminder !== 'closed' && mine && !report.resolved && reminderDue && !reminderDismissed;
     const resolvedBadge = report.resolved_reason === 'auto' ? 'EXPIRADO' : 'CERRADO';
     const resolvedText = report.resolved_reason === 'author'
@@ -398,7 +413,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
 
             <View style={styles.cards}>
                 {showReminder ? (
-                    <ReminderBanner onYes={handleReminderYes} onNo={handleReminderNo} busy={resolving} />
+                    <ReminderBanner onYes={handleReminderYes} onNo={handleReminderNo} busy={resolving} hours={reminderHours} hoursLeft={reminderLeft} />
                 ) : null}
                 {reminder === 'closed' ? <ReminderClosedNotice /> : null}
 

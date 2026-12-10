@@ -63,7 +63,30 @@ export function SourceLine({ hazard }: { hazard: Hazard }) {
 }
 
 /** Tarjeta de una zona afectada (evento masivo según medios). */
+/** Zona verde: según medios, ya volvió la luz (modo temporal). */
+function PowerZoneCard({ hazard }: { hazard: Hazard }) {
+    const link = hazard.sources?.[0]?.url;
+    const place = [hazard.barrio, hazard.city].filter(Boolean).join(', ') || 'Zona';
+    const share = `💡 ${hazard.comment ?? 'Volvió la luz'} (${place}). Según medios${link ? `: ${link}` : ''}. Vía LuzAlerts`;
+    return (
+        <View style={styles.wrap}>
+            <View style={styles.chipRow}>
+                <Text style={[styles.chip, styles.chipPower]}>VOLVIÓ LA LUZ</Text>
+                <Text style={styles.time}>{timeOf(hazard.published_at).replace('Desde ', '')}</Text>
+            </View>
+            <View>
+                <Text style={styles.title}>{hazard.comment || 'Volvió la luz'}</Text>
+                <Text style={styles.address}>{place} · la zona es aproximada</Text>
+            </View>
+            <Text style={styles.powerNote}>Puede haber cuadras todavía sin luz. Si no tenés, reportalo con «Sin luz».</Text>
+            <SourceLine hazard={hazard} />
+            <WhatsAppButton label="Compartir" onPress={() => Linking.openURL(whatsAppSendUrl(share)).catch(() => {})} />
+        </View>
+    );
+}
+
 function ZoneCard({ hazard }: { hazard: Hazard }) {
+    if (hazard.kind === 'power') return <PowerZoneCard hazard={hazard} />;
     const link = hazard.sources?.[0]?.url;
     const share = `⚠️ ${hazard.comment ?? 'Zona afectada'}${hazard.city ? ` (${hazard.city})` : ''}. Según medios${link ? `: ${link}` : ''}. No te acerques a cables caídos; emergencias ANDE: 160. Vía LuzAlerts`;
     return (
@@ -133,7 +156,7 @@ export function HazardCard({ hazard, onChange, large = false }: {
         }
     };
 
-    if (isZone(hazard)) return <ZoneCard hazard={hazard} />;
+    if (isZone(hazard) || hazard.kind === 'power') return <ZoneCard hazard={hazard} />;
 
     return (
         <View style={styles.wrap}>
@@ -216,6 +239,8 @@ const styles = StyleSheet.create({
     btnCallText: { color: DS.text, fontSize: 14, fontWeight: '600' },
     iconTile: { width: 72, height: 72, borderRadius: 12, backgroundColor: HAZARD_BG, alignItems: 'center', justifyContent: 'center' },
     chipZone: { backgroundColor: 'rgba(239,68,68,0.14)', color: DS.redLight },
+    chipPower: { backgroundColor: 'rgba(74,222,128,0.14)', color: '#4ADE80' },
+    powerNote: { color: DS.textMid, fontSize: 13, lineHeight: 19 },
     source: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(148,163,184,0.10)', borderRadius: 10, paddingVertical: 9, paddingHorizontal: 10 },
     sourceText: { flex: 1, color: DS.textMid, fontSize: 12, lineHeight: 16 },
     sourceOutlet: { color: DS.text, fontWeight: '700' },

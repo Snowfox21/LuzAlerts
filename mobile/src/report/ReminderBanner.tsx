@@ -4,22 +4,24 @@ import { CheckCircle2, Clock3 } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 
 /**
- * Recordatorio de 24 h en el reporte propio: "¿Ya volvió la luz?".
- * Especificación: docs/design/recordatorio-reporte.md.
+ * Recordatorio en el reporte propio antes de que venza: «¿Sigue sin luz?».
+ * Especificación: docs/design/modo-temporal.md (12 h desde la última confirmación).
  */
-export function ReminderBanner({ onYes, onNo, busy = false }: {
+export function ReminderBanner({ onYes, onNo, busy = false, hours, hoursLeft }: {
     onYes: () => void;
     onNo: () => void;
     busy?: boolean;
+    hours: number;
+    hoursLeft: number;
 }) {
     return (
-        <View style={styles.banner} accessibilityRole="summary" accessibilityLabel="¿Ya volvió la luz?">
+        <View style={styles.banner} accessibilityRole="summary" accessibilityLabel="¿Sigue sin luz?">
             <View style={styles.row}>
                 <Clock3 size={20} color={DS.amber} />
                 <View style={styles.texts}>
-                    <Text style={styles.title}>¿Ya volvió la luz?</Text>
+                    <Text style={styles.title}>¿Sigue sin luz?</Text>
                     <Text style={styles.body}>
-                        Reportaste este corte hace 24 h. Si ya tenés luz, cerralo así el mapa queda al día para tus vecinos.
+                        Reportaste este corte hace {hours} h. Si nadie lo confirma, en {hoursLeft <= 1 ? '1 h' : `${hoursLeft} h`} se quita del mapa.
                     </Text>
                 </View>
             </View>
@@ -40,7 +42,7 @@ export function ReminderBanner({ onYes, onNo, busy = false }: {
                     activeOpacity={0.8}
                     accessibilityRole="button"
                 >
-                    <Text style={styles.noText}>Todavía no</Text>
+                    <Text style={styles.noText}>Sigo sin luz</Text>
                 </TouchableOpacity>
             </View>
         </View>

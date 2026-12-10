@@ -9,6 +9,7 @@ from app.notifications import notify_users_near_outage
 from app.report_lifecycle import (
     RESOLUTION_AUTO,
     active_report_clause,
+    alive_since_column,
     expiry_cutoff,
 )
 from app.report_zones import ZoneAnchor, reports_in_zone
@@ -47,7 +48,8 @@ async def check_and_confirm_reports(db: AsyncSession, anchor: UserReport) -> int
     # último. Quien ya recibió el aviso por un reporte confirmado antes no lo
     # recibe de nuevo: el cuarto vecino de la misma cuadra no dispara otro
     # push, pero uno en la otra punta de la ciudad sí avisa a los suyos.
-    if reached and joining:
+    # «Hay luz» no avisa a nadie: el push es para cortes confirmados.
+    if reached and joining and (anchor.kind or "sin_luz") == "sin_luz":
         place = anchor.barrio or anchor.city
         body = f"Corte confirmado en {place}" if place else "Corte confirmado por usuarios cercanos"
         # El punto principal viaja en el push (data.lat/lon): el del reporte
@@ -61,6 +63,38 @@ async def check_and_confirm_reports(db: AsyncSession, anchor: UserReport) -> int
         )
 
     return count
+
+
+# Radio en el que un reporte nuevo cuenta como confirmación de los del mismo
+# tipo (les renueva el vencimiento de 12 h).
+CONFIRM_RADIUS_M = {"sin_luz": 1500, "hay_luz": 500}
+
+
+async def refresh_nearby_reports(db: AsyncSession, report: UserReport, now=None) -> int:
+    """Un reporte nuevo confirma a los activos del mismo tipo cerca: les renueva
+    last_confirmed_at. Solo al crear o confirmar, nunca en el recuento periódico
+    (si no, nada vencería nunca)."""
+    from geoalchemy2.functions import ST_DWithin
+    from geoalchemy2.types import Geography
+    from sqlalchemy import cast
+    from app.report_lifecycle import utcnow_naive
+
+    kind = report.kind or "sin_luz"
+    result = await db.execute(
+        update(UserReport)
+        .where(
+            active_report_clause(),
+            UserReport.kind == kind,
+            UserReport.id != report.id,
+            ST_DWithin(cast(UserReport.location, Geography(srid=4326)),
+                       cast(func.ST_SetSRID(func.ST_MakePoint(report.longitude, report.latitude), 4326), Geography(srid=4326)),
+                       CONFIRM_RADIUS_M.get(kind, 1500)),
+        )
+        .values(last_confirmed_at=now or utcnow_naive())
+        .execution_options(synchronize_session=False)
+    )
+    await db.commit()
+    return result.rowcount or 0
 
 
 async def recount_active_reports(db: AsyncSession) -> int:
@@ -94,12 +128,13 @@ async def auto_resolve_expired_reports(db: AsyncSession) -> int:
         update(UserReport)
         .where(
             UserReport.resolved_at.is_(None),
-            UserReport.created_at <= expiry_cutoff(),
+            alive_since_column() <= expiry_cutoff(),
         )
         .values(
             # make_interval(years, months, weeks, days, hours) — срок берется
-            # из настройки, литерала 96 в SQL нет.
-            resolved_at=UserReport.created_at
+            # из настройки, литерала в SQL нет. Считается от последнего
+            # подтверждения, как и в active_report_clause.
+            resolved_at=alive_since_column()
             + func.make_interval(0, 0, 0, 0, settings.REPORT_AUTO_RESOLVE_HOURS),
             resolved_reason=RESOLUTION_AUTO,
             is_active=False,

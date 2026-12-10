@@ -1,0 +1,111 @@
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Location from 'expo-location';
+import { Plug } from 'lucide-react-native';
+import { DS } from '../components/DesignSystem';
+import { isWithinParaguay } from '../utils/homeZone';
+import { reverseGeocode } from '../utils/reverseGeocode';
+import { PowerMarkerIcon } from './PowerMarker';
+import { HayLuzReport, markHayLuz, POWER_COLOR } from './api';
+
+/** «¿Tenés luz acá?»: marca la ubicación actual como «acá hay luz». */
+export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
+    visible: boolean;
+    onClose: () => void;
+    onMarked: (r: HayLuzReport) => void;
+}) {
+    const { bottom } = useSafeAreaInsets();
+    const [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null);
+    const [address, setAddress] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [comment, setComment] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => {
+        if (!visible) return;
+        let alive = true;
+        setPoint(null); setAddress(null); setError(null); setComment('');
+        (async () => {
+            const { status } = await Location.requestForegroundPermissionsAsync();
+            if (!alive) return;
+            if (status !== 'granted') { setError('Activá la ubicación para marcar dónde hay luz.'); return; }
+            const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+            if (!alive) return;
+            if (!isWithinParaguay(pos.coords.latitude, pos.coords.longitude)) { setError('Solo se puede marcar en Paraguay.'); return; }
+            setPoint({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+            const geo = await reverseGeocode(pos.coords.latitude, pos.coords.longitude).catch(() => null);
+            if (alive && geo) setAddress([geo.street, geo.district ?? geo.subregion, geo.city].filter(Boolean).join(', ') || null);
+        })().catch(() => { if (alive) setError('No pudimos obtener tu ubicación.'); });
+        return () => { alive = false; };
+    }, [visible]);
+
+    const submit = async () => {
+        if (!point || busy) return;
+        setBusy(true);
+        try {
+            const r = await markHayLuz(point.latitude, point.longitude, comment);
+            onMarked(r);
+            onClose();
+        } catch (e) {
+            const status = (e as { response?: { status?: number } })?.response?.status;
+            Alert.alert('No se pudo', status === 429 ? 'Marcaste muchas veces seguidas. Probá en un rato.' : 'Revisá la conexión y probá de nuevo.');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Cerrar" />
+            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <View style={[styles.sheet, { paddingBottom: bottom + 16 }]}>
+                    <View style={styles.handle} />
+                    <View style={styles.head}>
+                        <PowerMarkerIcon size={40} iconSize={22} />
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.title}>¿Tenés luz acá?</Text>
+                            <Text style={styles.address} numberOfLines={2}>
+                                {error ?? (address ?? (point ? 'Tu ubicación actual' : 'Buscando tu ubicación…'))}
+                            </Text>
+                        </View>
+                    </View>
+                    <Text style={styles.body}>Va al mapa como «Acá hay luz», sin tu nombre. Si en 12 h nadie lo confirma, se quita solo.</Text>
+                    <View style={styles.tip}>
+                        <Plug size={15} color={DS.textMid} />
+                        <Text style={styles.tipText}>¿Podés ofrecer para cargar celulares? Contalo en el comentario.</Text>
+                    </View>
+                    <TextInput
+                        style={styles.input}
+                        placeholder="Comentario (opcional)"
+                        placeholderTextColor={DS.textMuted}
+                        value={comment}
+                        onChangeText={setComment}
+                        maxLength={280}
+                    />
+                    <TouchableOpacity style={[styles.primary, (!point || busy) && { opacity: 0.6 }]} onPress={submit} disabled={!point || busy} accessibilityRole="button">
+                        {busy ? <ActivityIndicator color={DS.ink} /> : <Text style={styles.primaryText}>Sí, acá hay luz</Text>}
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={onClose} style={styles.cancel}><Text style={styles.cancelText}>Cancelar</Text></TouchableOpacity>
+                </View>
+            </KeyboardAvoidingView>
+        </Modal>
+    );
+}
+
+const styles = StyleSheet.create({
+    backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+    sheet: { backgroundColor: DS.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingHorizontal: 16, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
+    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: '#475569', marginTop: 10 },
+    head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    title: { color: DS.text, fontSize: 18, fontWeight: '800' },
+    address: { color: DS.textMid, fontSize: 13 },
+    body: { color: DS.textMid, fontSize: 13, lineHeight: 19 },
+    tip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(148,163,184,0.10)', borderRadius: 10, padding: 10 },
+    tipText: { flex: 1, color: DS.textMid, fontSize: 12 },
+    input: { minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: DS.border, paddingHorizontal: 12, color: DS.text, fontSize: 14 },
+    primary: { minHeight: 52, borderRadius: 12, backgroundColor: POWER_COLOR, alignItems: 'center', justifyContent: 'center' },
+    primaryText: { color: DS.ink, fontSize: 16, fontWeight: '800' },
+    cancel: { alignItems: 'center', paddingVertical: 6 },
+    cancelText: { color: DS.textMuted, fontSize: 14 },
+});

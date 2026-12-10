@@ -11,6 +11,12 @@ Las notas llegan de news_sources (RSS y sitemaps): título + bajada. De ahí sal
   amplio (sin luz, miles de usuarios, % de clientes). Se marca un círculo por cada
   ciudad nombrada; los departamentos no cuentan.
 
+- **Volvió la luz** (kind="power", modo temporal, docs/design/modo-temporal.md):
+  solo mientras hay un temporal en curso. Una nota que dice que se repuso el
+  servicio en barrios de Asunción marca un círculo verde por barrio; si dice que
+  en una ciudad ya volvió casi todo (90 %+, normalizado, totalidad), un círculo
+  verde para la ciudad, y la zona roja de esa ciudad se quita.
+
 Todo se publica solo (source="media", sin foto ni autor). Vive HAZARD_MEDIA_HOURS
 desde la nota más nueva que lo menciona; una nota nueva sobre lo mismo lo extiende.
 """
@@ -83,6 +89,68 @@ _STREET_RE = re.compile(
 _BARRIO_RE = re.compile(rf"\bbarrios?\s+(?P<barrio>{_NAME})")
 
 
+# --- Volvió la luz ---------------------------------------------------------
+_RESTORED_RE = re.compile(
+    r"\b(se\s+)?(restableci[óo]|restablecieron|restablece|repus[oi]e?r?o?n?|repone|reponen|"
+    r"normaliz[óoa]|normalizaron|volvi[óo]\s+la\s+(luz|energ[íi]a)|"
+    r"ya\s+(tienen|tiene|hay|cuentan\s+con)\s+(luz|energ[íi]a|servicio)|"
+    r"recuper[óo]|recuperaron)\b",
+    re.IGNORECASE,
+)
+_NEGATED_RE = re.compile(r"\b(no|aún\s+no|aun\s+no|todavía\s+no|todavia\s+no|sin)\s+(se\s+)?(restableci|repus|normaliz|volvi|recuper)", re.IGNORECASE)
+# Lo que viene después de estas palabras ya no es «volvió»: «…pero Barrio Obrero sigue sin luz».
+_CONTRAST_RE = re.compile(r"\b(pero|aunque|mientras|sin\s+embargo|siguen?|todavía|todavia|aún|aun|resta|restan|falta|faltan)\b", re.IGNORECASE)
+_FULL_RE = re.compile(r"\b(9\d|100)\s?%|\btotalidad\b|\bnormaliz|\bcompletamente\b|\btodo el servicio\b|\bcasi todos?\b", re.IGNORECASE)
+POWER_BARRIO_RADIUS_M = 1200
+
+# Barrios de Asunción (la ANDE y los medios los nombran así). En otras ciudades
+# solo se marca la ciudad entera.
+ASUNCION_BARRIOS = [
+    "Sajonia", "Barrio Obrero", "Villa Morra", "Recoleta", "Mburucuyá", "Las Mercedes",
+    "Carmelitas", "Santísima Trinidad", "Trinidad", "San Vicente", "Tembetary", "Zeballos Cué",
+    "Loma Pytá", "Botánico", "Mariscal López", "Mariscal Estigarribia", "Herrera", "Ycuá Satí",
+    "Manorá", "Las Lomas", "Itá Enramada", "Tacumbú", "Republicano", "Pinozá", "Hipódromo",
+    "Jara", "Ciudad Nueva", "San Roque", "La Encarnación", "Catedral", "General Díaz",
+    "Pettirossi", "Dr. Francia", "Ricardo Brugada", "Chacarita", "Bañado Sur", "Bañado Norte",
+    "Villa Aurelia", "Nazareth", "Santa María", "Santa Ana", "San Pablo", "Terminal",
+    "Cañada del Ybyray", "Mbocayaty", "Ytay", "Panambí Retá", "Panambí Verá", "Bernardino Caballero",
+    "Santo Domingo", "Los Laureles", "San Cristóbal", "Madame Lynch", "Virgen de Fátima",
+    "Virgen de la Asunción", "Virgen del Huerto", "Roberto L. Petit", "Obrero Intendente Braulio Bajac",
+    "San Antonio", "Tablada Nueva", "Banco San Miguel", "Silvio Pettirossi", "San Blas", "Salvador del Mundo",
+    "Vista Alegre", "Las Carmelitas", "Mburicaó", "Ñu Guazú", "Cerro Corá", "San Jorge", "Bella Vista",
+    "Hipódromo", "Santa Librada", "Sajonia", "Villa Elisa",
+]
+_BARRIO_NAMES = sorted({b for b in ASUNCION_BARRIOS if b != "Villa Elisa"}, key=len, reverse=True)
+_ASU_BARRIO_RE = re.compile(r"\b(?:" + "|".join(re.escape(b) for b in _BARRIO_NAMES) + r")\b", re.IGNORECASE)
+_BARRIO_CANON = {b.lower(): b for b in _BARRIO_NAMES}
+
+
+def _sentences(text: str) -> list[str]:
+    return [s for s in re.split(r"(?<=[.!?;])\s+|\n+", text) if s.strip()]
+
+
+def restored_places(text: str) -> tuple[list[str], list[str]]:
+    """(barrios de Asunción con luz otra vez, ciudades donde volvió casi todo)."""
+    barrios: list[str] = []
+    cities: list[str] = []
+    for sentence in _sentences(text):
+        m = _RESTORED_RE.search(sentence)
+        if not m or _NEGATED_RE.search(sentence):
+            continue
+        # Solo la parte de la frase que habla de lo que volvió.
+        parts = _CONTRAST_RE.split(sentence)
+        segment = next((p for p in parts if p and _RESTORED_RE.search(p)), sentence)
+        for b in _ASU_BARRIO_RE.finditer(segment):
+            name = _BARRIO_CANON[b.group(0).lower()]
+            if name not in barrios:
+                barrios.append(name)
+        if _FULL_RE.search(segment):
+            for city in extract_cities(segment):
+                if city not in cities:
+                    cities.append(city)
+    return barrios, cities
+
+
 def classify(text: str) -> str | None:
     for category, pattern in _CATEGORY_PATTERNS:
         if pattern.search(text):
@@ -95,8 +163,8 @@ def is_mass_event(text: str) -> bool:
 
 
 def looks_relevant(text: str) -> bool:
-    """Para news_sources: quedarse también con notas de averías que no hablan de cortes."""
-    return classify(text) is not None or is_mass_event(text)
+    """Para news_sources: quedarse también con notas de averías, temporales y reposición."""
+    return classify(text) is not None or is_mass_event(text) or bool(_RESTORED_RE.search(text))
 
 
 def extract_cities(text: str) -> list[str]:
@@ -162,6 +230,15 @@ def candidates_from_items(items: list[dict], now: datetime | None = None, max_ag
         if not source["url"]:
             continue
         cities = extract_cities(text)
+        barrios_on, cities_on = restored_places(text)
+        if barrios_on or cities_on:
+            for b in barrios_on:
+                out.append({"kind": "power", "category": "otra", "city": "Asunción", "barrio": b,
+                            "street": None, "title": title, "published": published, "source": source})
+            for city in cities_on:
+                out.append({"kind": "power", "category": "otra", "city": city, "barrio": None,
+                            "street": None, "title": title, "published": published, "source": source})
+            continue
         if is_mass_event(text):
             for city in cities:
                 out.append({"kind": "zone", "category": classify(text) or "otra", "city": city,
@@ -173,6 +250,17 @@ def candidates_from_items(items: list[dict], now: datetime | None = None, max_ag
             out.append({"kind": "point", "category": category, "city": cities[0], **place,
                         "title": title, "published": published, "source": source})
     return out
+
+
+AUTO_RESTORED = "auto:restored"
+
+
+async def storm_active(session, now: datetime) -> bool:
+    """¿Hay un temporal en curso? Una zona roja de medios dentro de su vida, publicada
+    o quitada porque volvió la luz (la misma regla que usa app.hazards)."""
+    from sqlalchemy import select
+    from app.hazards import storm_active_clause
+    return (await session.execute(select(storm_active_clause(now)))).scalar_one()
 
 
 async def save_media_hazards(items: list[dict], geocode=None, now: datetime | None = None) -> dict:
@@ -208,6 +296,11 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
         return city_centers[city]
 
     async with AsyncSessionLocal() as session:
+        # «Volvió la luz» solo durante un temporal (hay o hubo hace poco una zona roja).
+        if any(c["kind"] == "power" for c in cands) and not await storm_active(session, now):
+            skipped = sum(1 for c in cands if c["kind"] == "power")
+            cands = [c for c in cands if c["kind"] != "power"]
+            stats["skipped"] += skipped
         # Lo que ya se cargó de los medios en la ventana, esté como esté. Una nota
         # ya leída no vuelve a crear nada: si la moderación la quitó o las
         # denuncias la ocultaron, esa decisión se respeta.
@@ -216,11 +309,12 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
             HazardReport.created_at > now - timedelta(hours=2 * settings.HAZARD_MEDIA_HOURS),
         ))).scalars().all()
         # Clave por nota y lugar: una misma nota puede nombrar varias ciudades.
-        seen = {(s.get("url"), h.kind, h.city) for h in recent for s in (h.sources or [])}
+        seen = {(s.get("url"), h.kind, h.barrio if h.kind == "power" and h.barrio else h.city)
+                for h in recent for s in (h.sources or [])}
         blocked = [h for h in recent if h.status != HazardStatus.published or h.hidden_by_flags]
 
         for c in cands:
-            key = (c["source"]["url"], c["kind"], c["city"])
+            key = (c["source"]["url"], c["kind"], c.get("barrio") if c["kind"] == "power" and c.get("barrio") else c["city"])
             if key in seen:
                 continue
             try:
@@ -228,10 +322,16 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                 if center is None:
                     stats["skipped"] += 1
                     continue
-                if c["kind"] == "zone":
+                if c["kind"] == "zone" or (c["kind"] == "power" and not c.get("barrio")):
                     lat, lon = center
                     radius = CITY_RADIUS_M.get(c["city"], 4000)
                     near_m = 2000
+                elif c["kind"] == "power":
+                    g = await geocode(f"barrio {c['barrio']}, Asunción, Paraguay", country="py")
+                    if g.get("lat") is None or _km(g["lat"], g["lon"], *center) > 10:
+                        stats["skipped"] += 1
+                        continue
+                    lat, lon, radius, near_m = g["lat"], g["lon"], POWER_BARRIO_RADIUS_M, 1000
                 else:
                     where = c["street"] or c["barrio"]
                     g = await geocode(f"{where}, {c['city']}, Paraguay", country="py")
@@ -270,6 +370,14 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                     stats["refreshed"] += 1
                     continue
 
+                if c["kind"] == "power" and not c.get("barrio"):
+                    # Volvió casi toda la ciudad: la zona roja de esa ciudad se quita.
+                    reds = (await session.execute(select(HazardReport).where(
+                        HazardReport.source == "media", HazardReport.kind == "zone",
+                        HazardReport.city == c["city"], HazardReport.status == HazardStatus.published,
+                    ))).scalars().all()
+                    for red in reds:
+                        red.status, red.reviewed_at, red.reviewed_by = HazardStatus.removed, now, AUTO_RESTORED
                 session.add(HazardReport(
                     source="media", kind=c["kind"], radius_m=radius, sources=[c["source"]],
                     category=HazardCategory(c["category"]), status=HazardStatus.published,

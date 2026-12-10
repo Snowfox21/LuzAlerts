@@ -16,6 +16,10 @@ import { markNewsSeen } from '../src/news/news';
 import { deferPermissions } from '../src/utils/permissionsDeferred';
 import { registerDevice } from '../src/hooks/useDeviceSetup';
 import { CABLE_BANNER_IMAGE } from '../src/hazards/examples';
+import { fetchHazards } from '../src/hazards/api';
+import { isStormActive, POWER_COLOR, setPendingMark } from '../src/temporal/api';
+import { MarkButton, TemporalIntroContent } from '../src/temporal/TemporalIntro';
+import { PowerMarkerIcon } from '../src/temporal/PowerMarker';
 
 export const ONBOARDING_KEY = '@luzalerts_onboarding_done';
 
@@ -127,6 +131,24 @@ const SLIDES: Slide[] = [
     },
 ];
 
+// Durante un temporal, la primera pantalla (docs/design/modo-temporal.md).
+const TEMPORAL_SLIDE: Slide = {
+    key: 'temporal',
+    Icon: null,
+    iconColor: '',
+    iconBg: '',
+    title: 'Durante el temporal, marcá dónde hay luz',
+    body: '',
+    cta: 'Tengo luz, marcarlo',
+    secondary: 'Siguiente',
+};
+
+// Filas que suma la leyenda mientras dura el temporal.
+const STORM_LEGEND = [
+    { zone: true, term: 'Volvió la luz', body: 'Barrios o ciudades donde, según medios, ya hay luz. Zona aproximada.' },
+    { zone: false, term: 'Acá hay luz', body: 'Lo marcó un vecino; si nadie lo confirma en 12 h, se quita.' },
+];
+
 export default function OnboardingScreen() {
     const { top, bottom } = useSafeAreaInsets();
     const router = useRouter();
@@ -135,11 +157,23 @@ export default function OnboardingScreen() {
     // том же слайде (точка прогресса та же), а не отдельным шагом.
     const [editingPlaces, setEditingPlaces] = useState(false);
     const touchStartX = useRef(0);
-    const slide = SLIDES[index];
+    const [slides, setSlides] = useState<Slide[]>(SLIDES);
+    const [storm, setStorm] = useState(false);
+    const indexRef = useRef(0);
+    indexRef.current = index;
+    // Si hay un temporal, «Modo temporal» va primero (solo si todavía está en la primera).
+    useEffect(() => {
+        fetchHazards().then(list => {
+            if (!isStormActive(list)) return;
+            setStorm(true);
+            if (indexRef.current === 0) setSlides(prev => (prev[0]?.key === 'temporal' ? prev : [TEMPORAL_SLIDE, ...prev]));
+        }).catch(() => {});
+    }, []);
+    const slide = slides[index];
 
     const handleSwipe = (endX: number) => {
         const diff = touchStartX.current - endX;
-        if (diff > 50 && index < SLIDES.length - 1) setIndex(index + 1);
+        if (diff > 50 && index < slides.length - 1) setIndex(index + 1);
         if (diff < -50 && index > 0) setIndex(index - 1);
     };
 
@@ -167,7 +201,7 @@ export default function OnboardingScreen() {
     };
 
     const next = () => {
-        if (index < SLIDES.length - 1) {
+        if (index < slides.length - 1) {
             setIndex(index + 1);
         } else {
             finish();
@@ -178,6 +212,7 @@ export default function OnboardingScreen() {
     const isPlaces = slide.key === 'zones' && editingPlaces;
 
     const primary = async () => {
+        if (slide.key === 'temporal') { await setPendingMark(); next(); return; }
         if (slide.key === 'zones' && !editingPlaces) setEditingPlaces(true);
         else next();
     };
@@ -189,7 +224,7 @@ export default function OnboardingScreen() {
     return (
         <View style={[styles.container, { paddingTop: top + 16, paddingBottom: bottom + 16 }]}>
             <View style={styles.dots}>
-                {SLIDES.map((_, i) => (
+                {slides.map((_, i) => (
                     <View key={i} style={[styles.dot, i === index && styles.dotActive]} />
                 ))}
             </View>
@@ -205,6 +240,10 @@ export default function OnboardingScreen() {
                         title={'¿Dónde querés\nrecibir avisos?'}
                         body="Tu zona y hasta 2 lugares más. Te avisamos aunque estés de viaje. Podés cambiarlo después en Ajustes."
                     />
+                ) : slide.key === 'temporal' ? (
+                    <ScrollView style={{ alignSelf: 'stretch' }} showsVerticalScrollIndicator={false}>
+                        <TemporalIntroContent />
+                    </ScrollView>
                 ) : slide.key === 'zones' ? (
                     <ZonesIntro title={slide.title} body={slide.body} />
                 ) : slide.key === 'actions' ? (
@@ -216,6 +255,22 @@ export default function OnboardingScreen() {
                         <ScrollView style={styles.legendList} showsVerticalScrollIndicator={false}>
                             {LEGEND_ITEMS.map(item => (
                                 <LegendRow key={item.term} {...item} />
+                            ))}
+                            {storm && STORM_LEGEND.map(item => (
+                                <View key={item.term} style={styles.legendRow}>
+                                    <View style={styles.stormPin}>
+                                        {item.zone
+                                            ? <View style={styles.stormZone}><PowerMarkerIcon size={14} iconSize={8} /></View>
+                                            : <PowerMarkerIcon size={30} iconSize={16} />}
+                                    </View>
+                                    <View style={styles.legendText}>
+                                        <View style={styles.legendHeader}>
+                                            <Text style={styles.legendTerm}>{item.term}</Text>
+                                            <Text style={[styles.legendBadge, { color: POWER_COLOR }]}>{item.term.toUpperCase()}</Text>
+                                        </View>
+                                        <Text style={styles.legendBody}>{item.body}</Text>
+                                    </View>
+                                </View>
                             ))}
                         </ScrollView>
                     </>
@@ -233,12 +288,14 @@ export default function OnboardingScreen() {
             </View>
 
             <View style={styles.footer}>
-                <PrimaryButton label={cta} onPress={primary} disabled={ctaDisabled} />
+                {slide.key === 'temporal'
+                    ? <MarkButton onPress={primary} />
+                    : <PrimaryButton label={cta} onPress={primary} disabled={ctaDisabled} />}
                 {secondary ? (
-                    <TouchableOpacity onPress={index === SLIDES.length - 1 ? () => finish(false) : next} style={styles.skip}>
+                    <TouchableOpacity onPress={index === slides.length - 1 ? () => finish(false) : next} style={styles.skip}>
                         <Text style={styles.skipText}>{secondary}</Text>
                     </TouchableOpacity>
-                ) : index < SLIDES.length - 1 ? (
+                ) : index < slides.length - 1 ? (
                     <TouchableOpacity onPress={() => finish()} style={styles.skip}>
                         <Text style={styles.skipText}>Saltar</Text>
                     </TouchableOpacity>
@@ -388,6 +445,11 @@ function PlacesStep({ title, body }: { title: string; body: string }) {
 }
 
 const styles = StyleSheet.create({
+    stormPin: { width: 44, alignItems: 'center' },
+    stormZone: {
+        width: 32, height: 32, borderRadius: 16, borderWidth: 1.3, borderStyle: 'dashed',
+        borderColor: POWER_COLOR, backgroundColor: 'rgba(34,197,94,0.12)', alignItems: 'center', justifyContent: 'center',
+    },
     footNote: {
         color: DS.textMuted,
         fontSize: 12,

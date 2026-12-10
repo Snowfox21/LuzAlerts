@@ -1,0 +1,140 @@
+"""Modo temporal: «volvió la luz» de medios y reportes «hay luz» (docs/design/modo-temporal.md)."""
+from datetime import datetime, timedelta
+
+import pytest
+from sqlalchemy import delete, select, update
+
+import app.database as database
+from app.models import HazardReport, HazardStatus, User, UserReport
+from media_hazards import restored_places, save_media_hazards
+from tests.conftest import TestingSessionLocal
+
+NOW = datetime.utcnow().replace(microsecond=0)
+
+CENTERS = {
+    "Asunción, Paraguay": (-25.2820, -57.6350),
+    "Luque, Paraguay": (-25.2700, -57.4870),
+    "barrio Sajonia, Asunción, Paraguay": (-25.2900, -57.6600),
+    "barrio Barrio Obrero, Asunción, Paraguay": (-25.3050, -57.6250),
+}
+
+
+async def fake_geocode(address, country=None):
+    lat, lon = CENTERS.get(address, (None, None))
+    return {"lat": lat, "lon": lon, "display_name": address, "barrio": None}
+
+
+def _item(title, summary="", outlet="ABC Color", hours_ago=1, link=None):
+    return {"title": f"[{outlet}] {title}", "raw": summary, "text": f"{title}. {summary}", "outlet": outlet,
+            "link": link or f"https://example.py/t/{abs(hash(title + outlet))}", "published": NOW - timedelta(hours=hours_ago)}
+
+
+STORM = _item("Temporal deja sin luz a miles de usuarios de la ANDE en Asunción y Luque", outlet="RDN", hours_ago=3)
+BARRIOS_BACK = _item("ANDE repuso el servicio en Sajonia y Barrio Obrero, pero Tacumbú sigue sin luz")
+LUQUE_BACK = _item("En Luque ya se restableció el 95 % del servicio", outlet="Hoy")
+
+
+@pytest.fixture(autouse=True)
+async def _clean(monkeypatch):
+    monkeypatch.setattr(database, "AsyncSessionLocal", TestingSessionLocal)
+    async with TestingSessionLocal() as s:
+        await s.execute(delete(HazardReport).where(HazardReport.source == "media"))
+        await s.commit()
+    yield
+
+
+def test_restored_places():
+    assert restored_places("ANDE repuso el servicio en Sajonia y Barrio Obrero, pero Tacumbú sigue sin luz.") == (["Sajonia", "Barrio Obrero"], [])
+    assert restored_places("Sajonia y Villa Morra ya tienen luz tras el temporal.") == (["Sajonia", "Villa Morra"], [])
+    assert restored_places("En Luque ya se restableció el 95 % del servicio.") == ([], ["Luque"])
+    assert restored_places("Aún no se restableció la energía en Recoleta.") == ([], [])
+    assert restored_places("ANDE repone el 60 % en Asunción.") == ([], [])
+
+
+async def _media(kind):
+    async with TestingSessionLocal() as s:
+        return (await s.execute(select(HazardReport).where(HazardReport.source == "media", HazardReport.kind == kind))).scalars().all()
+
+
+async def test_no_green_without_storm():
+    stats = await save_media_hazards([BARRIOS_BACK], geocode=fake_geocode, now=NOW)
+    assert stats["created"] == 0
+    assert await _media("power") == []
+
+
+async def test_green_barrios_and_city_during_storm(client):
+    await save_media_hazards([STORM], geocode=fake_geocode, now=NOW)
+    assert {z.city for z in await _media("zone")} == {"Asunción", "Luque"}
+
+    stats = await save_media_hazards([BARRIOS_BACK, LUQUE_BACK], geocode=fake_geocode, now=NOW)
+    assert stats["created"] == 3
+    greens = await _media("power")
+    assert sorted((g.barrio or g.city, g.radius_m) for g in greens) == [("Barrio Obrero", 1200), ("Luque", 4500), ("Sajonia", 1200)]
+    # Luque volvió casi entera: su zona roja se quita, la de Asunción sigue.
+    reds = {z.city: z for z in await _media("zone")}
+    assert reds["Luque"].status == HazardStatus.removed and reds["Luque"].reviewed_by == "auto:restored"
+    assert reds["Asunción"].status == HazardStatus.published
+
+    items = (await client.get("/hazards/")).json()
+    kinds = sorted(h["kind"] for h in items if h["source"] == "media")
+    assert kinds == ["power", "power", "power", "zone"]
+
+    # Termina el temporal (la última zona roja quedó vieja): las verdes se van.
+    async with TestingSessionLocal() as s:
+        await s.execute(update(HazardReport).where(HazardReport.kind == "zone").values(
+            published_at=NOW - timedelta(hours=30), refreshed_at=NOW - timedelta(hours=30)))
+        await s.commit()
+    items = (await client.get("/hazards/")).json()
+    assert [h for h in items if h["source"] == "media"] == []
+
+
+@pytest.fixture
+def mock_geocoder(monkeypatch):
+    async def fake_reverse_geocode(lat, lon):
+        return {"barrio": "Sajonia", "street": "Tte. Fariña", "city": "Asunción"}
+    monkeypatch.setattr("app.routers.reports.reverse_geocode", fake_reverse_geocode)
+
+
+async def _new_report(client, suffix, kind="sin_luz", lat=-25.29, lon=-57.66):
+    dev = f"device-temporal-{suffix}"
+    await client.post("/users/", json={"device_id": dev})
+    r = await client.post("/reports/", json={"device_id": dev, "latitude": lat, "longitude": lon, "kind": kind})
+    assert r.status_code == 201, r.text
+    return dev, r.json()
+
+
+async def test_hay_luz_reports_are_separate(client, db, mock_geocoder):
+    _, sin = await _new_report(client, "sin")
+    _, hay = await _new_report(client, "hay", kind="hay_luz", lat=-25.2905, lon=-57.6605)
+    assert hay["kind"] == "hay_luz" and hay["expires_at"]
+    # Las versiones viejas piden /reports/ sin kind: no ven «hay luz».
+    default_ids = [r["id"] for r in (await client.get("/reports/")).json()]
+    assert sin["id"] in default_ids and hay["id"] not in default_ids
+    hay_ids = [r["id"] for r in (await client.get("/reports/", params={"kind": "hay_luz"})).json()]
+    assert hay_ids == [hay["id"]]
+    assert {r["id"] for r in (await client.get("/reports/", params={"kind": "all"})).json()} >= {sin["id"], hay["id"]}
+
+
+async def test_expiry_12h_and_confirmations(client, db, mock_geocoder):
+    dev, rep = await _new_report(client, "exp", lat=-25.31, lon=-57.70)
+    rid = rep["id"]
+    old = NOW - timedelta(hours=11)
+    await db.execute(update(UserReport).where(UserReport.id == rid).values(created_at=old))
+    await db.commit()
+
+    # «Sigo sin luz» del autor renueva.
+    r = await client.post(f"/reports/{rid}/still", json={"device_id": dev})
+    assert r.status_code == 200 and r.json()["last_confirmed_at"]
+    # Un vecino que reporta cerca también renueva.
+    await db.execute(update(UserReport).where(UserReport.id == rid).values(last_confirmed_at=old))
+    await db.commit()
+    await _new_report(client, "exp2", lat=-25.3105, lon=-57.7005)
+    db.expire_all()
+    row = (await db.execute(select(UserReport).where(UserReport.id == rid))).scalar_one()
+    assert row.last_confirmed_at > old
+
+    # 12 h sin confirmar: ya no se lista.
+    await db.execute(update(UserReport).where(UserReport.id == rid).values(last_confirmed_at=NOW - timedelta(hours=13)))
+    await db.commit()
+    assert rid not in [x["id"] for x in (await client.get("/reports/")).json()]
+    assert (await client.post(f"/reports/{rid}/still", json={"device_id": dev})).status_code == 409

@@ -15,7 +15,7 @@ export interface Hazard {
     /** "user": con foto, revisada. "media": de notas de medios, sin foto. */
     source?: 'user' | 'media';
     /** "zone": zona afectada (evento masivo), un círculo de radius_m. */
-    kind?: 'point' | 'zone';
+    kind?: 'point' | 'zone' | 'power';
     radius_m?: number | null;
     /** La más nueva primero. */
     sources?: HazardSource[];

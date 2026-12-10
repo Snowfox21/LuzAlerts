@@ -1,4 +1,4 @@
-"""Recordatorio "¿Volvió la luz?" (docs/design/recordatorio-reporte.md)."""
+"""Recordatorio antes de que venza un reporte vecinal (docs/design/recordatorio-reporte.md, modo-temporal.md)."""
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -67,15 +67,15 @@ def _for(sent, report_id):
 
 
 @pytest.mark.asyncio
-async def test_reminder_sent_once_after_24h(client, db, mock_geocoder, sent):
-    _, rid = await _report(client, db, "once", 25)
+async def test_reminder_once_per_cycle_at_10h(client, db, mock_geocoder, sent, monkeypatch):
+    device_id, rid = await _report(client, db, "once", 10.5)
 
     await send_report_reminders(db, now=NOON_PY)
     calls = _for(sent, rid)
     assert len(calls) == 1
     kind, token, title, body, data = calls[0]
-    assert (kind, token, title) == ("expo", "ExponentPushToken[once]", "¿Volvió la luz?")
-    assert body == "Ayer reportaste un corte en Villa Morra. Si ya volvió, cerrá el reporte."
+    assert (kind, token, title) == ("expo", "ExponentPushToken[once]", "¿Sigue sin luz?")
+    assert body == "Hace 10 h reportaste un corte en Villa Morra. Si nadie lo confirma, en 2 h se quita del mapa."
     assert data == {"type": "report_reminder", "report_id": rid}
     assert (await _row(db, rid)).reminder_sent_at == NOON_PY
 
@@ -83,10 +83,18 @@ async def test_reminder_sent_once_after_24h(client, db, mock_geocoder, sent):
     await send_report_reminders(db, now=NOON_PY + timedelta(hours=1))
     assert len(_for(sent, rid)) == 1
 
+    # «Sigo sin luz» renueva: 10 h después vuelve a preguntar (de noche no sale;
+    # acá se ignora para mirar solo el ciclo).
+    monkeypatch.setattr(report_reminder, "is_quiet_hour", lambda now: False)
+    await db.execute(update(UserReport).where(UserReport.id == rid).values(last_confirmed_at=NOON_PY + timedelta(hours=1)))
+    await db.commit()
+    await send_report_reminders(db, now=NOON_PY + timedelta(hours=11, minutes=30))
+    assert len(_for(sent, rid)) == 2
+
 
 @pytest.mark.asyncio
-async def test_no_reminder_before_24h(client, db, mock_geocoder, sent):
-    _, rid = await _report(client, db, "early", 23)
+async def test_no_reminder_before_10h(client, db, mock_geocoder, sent):
+    _, rid = await _report(client, db, "early", 9)
     await send_report_reminders(db, now=NOON_PY)
     assert _for(sent, rid) == []
     assert (await _row(db, rid)).reminder_sent_at is None
@@ -94,7 +102,7 @@ async def test_no_reminder_before_24h(client, db, mock_geocoder, sent):
 
 @pytest.mark.asyncio
 async def test_no_reminder_for_resolved_report(client, db, mock_geocoder, sent):
-    device_id, rid = await _report(client, db, "resolved", 25)
+    device_id, rid = await _report(client, db, "resolved", 10.5)
     res = await client.post(f"/reports/{rid}/resolve", json={"device_id": device_id})
     assert res.status_code == 200
     await send_report_reminders(db, now=NOON_PY)
@@ -102,27 +110,40 @@ async def test_no_reminder_for_resolved_report(client, db, mock_geocoder, sent):
 
 
 @pytest.mark.asyncio
-async def test_no_reminder_for_old_reports(client, db, mock_geocoder, sent):
-    """Fuera de la ventana (más de 36 h) no se avisa: evita la ráfaga del primer despliegue."""
-    _, rid = await _report(client, db, "old", 40)
+async def test_no_reminder_for_expired_reports(client, db, mock_geocoder, sent):
+    """Vencido (12 h sin confirmar): no se avisa."""
+    _, rid = await _report(client, db, "old", 13)
     await send_report_reminders(db, now=NOON_PY)
     assert _for(sent, rid) == []
 
 
 @pytest.mark.asyncio
-async def test_quiet_hours_wait_until_8(client, db, mock_geocoder, sent):
+async def test_quiet_hours_no_reminder(client, db, mock_geocoder, sent):
     night = NOON_PY.replace(hour=2)       # 23:00 en Paraguay
-    morning = NOON_PY.replace(hour=11)    # 08:00 en Paraguay
-    _, rid = await _report(client, db, "night", 0, now=night - timedelta(hours=24))
+    _, rid = await _report(client, db, "night", 10.5, now=night)
     await send_report_reminders(db, now=night)
     assert _for(sent, rid) == []
-    await send_report_reminders(db, now=morning)
-    assert len(_for(sent, rid)) == 1
+
+
+@pytest.mark.asyncio
+async def test_hay_luz_reminder_text(client, db, mock_geocoder, sent):
+    device_id = "device-reminder-hayluz"
+    await client.post("/users/", json={"device_id": device_id})
+    res = await client.post("/reports/", json={"device_id": device_id, "latitude": -25.63, "longitude": -57.93, "kind": "hay_luz"})
+    assert res.status_code == 201, res.text
+    rid = res.json()["id"]
+    await db.execute(update(UserReport).where(UserReport.id == rid).values(created_at=NOON_PY - timedelta(hours=10.5), barrio="Sajonia"))
+    await db.execute(update(User).where(User.device_id == device_id).values(fcm_token="ExponentPushToken[hl]"))
+    await db.commit()
+    await send_report_reminders(db, now=NOON_PY)
+    (_, _, title, body, _), = _for(sent, rid)
+    assert title == "¿Sigue habiendo luz?"
+    assert body == "Hace 10 h marcaste que había luz en Sajonia. Si nadie lo confirma, en 2 h se quita del mapa."
 
 
 @pytest.mark.asyncio
 async def test_muted_user_marked_but_not_notified(client, db, mock_geocoder, sent):
-    device_id, rid = await _report(client, db, "muted", 25)
+    device_id, rid = await _report(client, db, "muted", 10.5)
     await db.execute(update(User).where(User.device_id == device_id).values(notify_outages=False, notify_resolved=False))
     await db.commit()
     await send_report_reminders(db, now=NOON_PY)
@@ -132,7 +153,7 @@ async def test_muted_user_marked_but_not_notified(client, db, mock_geocoder, sen
 
 @pytest.mark.asyncio
 async def test_web_push_for_pwa_author(client, db, mock_geocoder, sent):
-    device_id, rid = await _report(client, db, "pwa", 25, token=False)
+    device_id, rid = await _report(client, db, "pwa", 10.5, token=False)
     await db.execute(update(User).where(User.device_id == device_id).values(web_push_subscription='{"endpoint":"https://push.example/x"}'))
     await db.commit()
     await send_report_reminders(db, now=NOON_PY)
@@ -147,7 +168,7 @@ def test_quiet_hours_boundaries():
     assert not is_quiet_hour(base.replace(hour=0, minute=59))  # 21:59 PY
 
 
-def test_body_anteayer_and_without_place():
-    report = UserReport(created_at=datetime(2026, 11, 17, 2, 0), barrio=None, city=None)  # 16/11 23:00 PY
-    now = datetime(2026, 11, 18, 11, 0)  # 18/11 08:00 PY
-    assert reminder_body(report, now) == "Anteayer reportaste un corte. Si ya volvió, cerrá el reporte."
+def test_body_without_place_and_last_hour():
+    report = UserReport(created_at=datetime(2026, 11, 17, 0, 0), barrio=None, city=None, kind="sin_luz")
+    now = datetime(2026, 11, 17, 11, 0)
+    assert reminder_body(report, now) == "Hace 11 h reportaste un corte. Si nadie lo confirma, en 1 h se quita del mapa."
