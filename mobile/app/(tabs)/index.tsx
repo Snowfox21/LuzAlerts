@@ -15,13 +15,21 @@ import { darkMapStyle } from '../../src/theme/mapStyle';
 import { getHomeZone, isWithinParaguay } from '../../src/utils/homeZone';
 import { shareOutage } from '../../src/share/outageShare';
 import { WhatsAppButton } from '../../src/share/WhatsAppButton';
-import { NearbyCounts, NearbySummary, countHazardsNearby, fetchNearbyCounts } from '../../src/map/NearbySummary';
+import { NEARBY_RADIUS_M, NearbyCounts, NearbySummary, countHazardsNearby, fetchNearbyCounts } from '../../src/map/NearbySummary';
 import { useShowResolved } from '../../src/utils/showResolved';
 import { reverseGeocode } from '../../src/utils/reverseGeocode';
 import { fetchHazards, Hazard, HAZARD_COLOR } from '../../src/hazards/api';
 import { HazardCard } from '../../src/hazards/HazardCard';
 import { HazardMarkerIcon } from '../../src/hazards/HazardMarker';
 import { ReportChooser } from '../../src/hazards/ReportChooser';
+import { WhatsNewSheet } from '../../src/news/WhatsNewSheet';
+import { markNewsSeen, shouldShowNews } from '../../src/news/news';
+import { clearDeferred, isDeferred } from '../../src/utils/permissionsDeferred';
+import { distanceMeters } from '../../src/utils/geo';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// Globo «Una avería cerca tuyo» (docs/design/averia.md, 8): una sola vez.
+const HAZARD_TIP_KEY = '@luzalerts_hazard_tip_seen';
 
 // react-native-maps на новой архитектуре не сообщает нативной стороне размер вьюхи маркера
 // (MapMarkerManager.updateExtraData вызывается только из шэдоу-ноды старой архитектуры),
@@ -73,6 +81,9 @@ export default function MapScreen() {
     const [hazards, setHazards] = useState<Hazard[]>([]);
     const [selectedHazard, setSelectedHazard] = useState<Hazard | null>(null);
     const [chooserOpen, setChooserOpen] = useState(false);
+    const [newsOpen, setNewsOpen] = useState(false);
+    const [hazardTip, setHazardTip] = useState<Hazard | null>(null);
+    useEffect(() => { shouldShowNews().then(setNewsOpen); }, []);
     const [savedRegion, setSavedRegion] = useState<Region>(ASUNCION);
     const [sheetHeight, setSheetHeight] = useState(0);
     // на Android битмап кастомного маркера снимается сразу, до раскладки вложенной View,
@@ -190,7 +201,11 @@ export default function MapScreen() {
         fetchOutages();
         (async () => {
             try {
-                const { status } = await Location.requestForegroundPermissionsAsync();
+                // Si en el onboarding dijo «Ahora no», acá no se pregunta: solo se usa
+                // la ubicación si ya hay permiso.
+                const { status } = (await isDeferred('location'))
+                    ? await Location.getForegroundPermissionsAsync()
+                    : await Location.requestForegroundPermissionsAsync();
                 const pos = status === 'granted'
                     ? (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }))
                     : null;
@@ -268,6 +283,21 @@ export default function MapScreen() {
             : null),
         [areaCounts, hazards, userPoint],
     );
+
+    // Globo de la primera avería: solo si hay una a menos de NEARBY_RADIUS_M del
+    // punto del resumen (GPS o «Mi zona»); una lejana no es «cerca tuyo».
+    const tipCheckedRef = useRef(false);
+    useEffect(() => {
+        if (tipCheckedRef.current || !userPoint || hazards.length === 0) return;
+        const near = hazards.find(h => distanceMeters(userPoint.latitude, userPoint.longitude, h.latitude, h.longitude) <= NEARBY_RADIUS_M);
+        if (!near) return;
+        tipCheckedRef.current = true;
+        AsyncStorage.getItem(HAZARD_TIP_KEY).then(seen => { if (!seen) setHazardTip(near); }).catch(() => {});
+    }, [hazards, userPoint]);
+    // Si la avería del globo se cerró o la quitaron, el globo se va con ella.
+    useEffect(() => {
+        if (hazardTip && !hazards.some(h => h.id === hazardTip.id)) setHazardTip(null);
+    }, [hazards, hazardTip]);
 
     // Al volver de Ajustes con otra «Mi zona», el resumen la sigue (las pestañas
     // no se desmontan, así que el efecto inicial no vuelve a correr).
@@ -363,6 +393,7 @@ export default function MapScreen() {
 
 
     const centerOnUser = async () => {
+        clearDeferred('location');
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted') return;
         const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -612,6 +643,25 @@ export default function MapScreen() {
                 </View>
             )}
 
+            {hazardTip && !newsOpen && !selectedHazard && !selectedOutage && (
+                <View style={[styles.tip, { top: topBarHeight + 104 }]}>
+                    <Text style={styles.tipTitle}>Una avería cerca tuyo</Text>
+                    <Text style={styles.tipText}>La mandó un vecino con foto y la revisamos. Tocala para verla. No te acerques.</Text>
+                    <View style={styles.tipActions}>
+                        <Text style={styles.tipLink} onPress={() => {
+                            const h = hazardTip;
+                            setHazardTip(null);
+                            AsyncStorage.setItem(HAZARD_TIP_KEY, '1').catch(() => {});
+                            setSelectedHazard(h);
+                            mapRef.current?.animateToRegion({ latitude: h.latitude, longitude: h.longitude, latitudeDelta: 0.02, longitudeDelta: 0.02 }, 500);
+                        }}>Ver</Text>
+                        <Text style={styles.tipLink} onPress={() => { setHazardTip(null); AsyncStorage.setItem(HAZARD_TIP_KEY, '1').catch(() => {}); }}>Entendido</Text>
+                    </View>
+                </View>
+            )}
+
+            <WhatsNewSheet visible={newsOpen} onClose={() => { setNewsOpen(false); markNewsSeen(); }} />
+
             <ReportChooser
                 visible={chooserOpen}
                 onClose={() => setChooserOpen(false)}
@@ -740,6 +790,22 @@ const styles = StyleSheet.create({
     legendToggleOn: {
         borderColor: 'rgba(74,222,128,0.45)',
     },
+    tip: {
+        position: 'absolute',
+        left: 24,
+        right: 24,
+        backgroundColor: DS.text,
+        borderRadius: 12,
+        padding: 14,
+        shadowColor: '#000',
+        shadowOpacity: 0.4,
+        shadowRadius: 16,
+        elevation: 8,
+    },
+    tipTitle: { color: DS.ink, fontSize: 14, fontWeight: '800', marginBottom: 4 },
+    tipText: { color: '#334155', fontSize: 13, lineHeight: 18 },
+    tipActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 20, marginTop: 8 },
+    tipLink: { color: '#B45309', fontSize: 13, fontWeight: '800' },
     hazardSheetBody: {
         paddingHorizontal: 16,
         paddingBottom: 16,

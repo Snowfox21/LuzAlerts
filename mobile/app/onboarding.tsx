@@ -1,51 +1,36 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { takePendingLink } from '../src/utils/pendingLink';
-import { AlertTriangle, Bell, BellRing, Building2, Home, MapPin, Zap } from 'lucide-react-native';
+import { AlertTriangle, Bell, BellRing, Building2, Home, MapPin, MessageCircle, Zap, ZapOff } from 'lucide-react-native';
 import { DS, PrimaryButton } from '../src/components/DesignSystem';
 import { HomeZoneEditor } from '../src/places/HomeZoneEditor';
 import { TrackedPlacesEditor } from '../src/places/TrackedPlacesEditor';
 import { getHomeZone } from '../src/utils/homeZone';
-import { WhatsAppButton } from '../src/share/WhatsAppButton';
-import { NisField } from '../src/ande/NisField';
-import { isValidNis, setNis } from '../src/ande/nis';
+import { HAZARD_BG, HAZARD_COLOR } from '../src/hazards/api';
+import { markNewsSeen } from '../src/news/news';
+import { deferPermissions } from '../src/utils/permissionsDeferred';
+import { registerDevice } from '../src/hooks/useDeviceSetup';
+import { CABLE_BANNER_IMAGE } from '../src/hazards/examples';
 
 export const ONBOARDING_KEY = '@luzalerts_onboarding_done';
 
+// Onboarding corto (docs/design/onboarding-corto.md): 5 pantallas. La
+// leyenda es la misma del mapa, con la avería; los resueltos están ocultos.
 const LEGEND_ITEMS = [
-    {
-        color: DS.redLight,
-        pulse: true,
-        term: 'Activo',
-        body: 'Sin luz en este momento. Tocá el pin para ver detalles.',
-    },
-    {
-        color: DS.amber,
-        pulse: false,
-        term: 'Programado',
-        body: 'Corte planificado por la ANDE — con horario anunciado.',
-    },
-    {
-        color: DS.greenLight,
-        pulse: false,
-        term: 'Resuelto',
-        body: 'La luz ya volvió. Se mantiene visible por 7 días.',
-    },
-    {
-        color: DS.violetLight,
-        pulse: false,
-        term: 'Vecinal',
-        body: 'Reportado por vecinos de tu zona. Se confirma con 3 vecinos.',
-    },
+    { color: DS.redLight, pulse: true, hazard: false, term: 'Activo', body: 'Sin luz ahora, según la ANDE.' },
+    { color: DS.amber, pulse: false, hazard: false, term: 'Programado', body: 'Corte anunciado, con horario.' },
+    { color: DS.violetLight, pulse: false, hazard: false, term: 'Vecinal', body: 'Lo reportan vecinos; con 3 se confirma.' },
+    { color: HAZARD_COLOR, pulse: false, hazard: true, term: 'Avería', body: 'Cable caído, poste o chispas, con foto.' },
+    { color: DS.greenLight, pulse: false, hazard: false, term: 'Resuelto', body: 'Ya volvió la luz. Ocultos; los mostrás en la leyenda.' },
 ];
 
 // Квадрат без хвостика — как маркеры на карте.
-function LegendPin({ color, pulse }: { color: string; pulse: boolean }) {
+function LegendPin({ color, pulse, hazard }: { color: string; pulse: boolean; hazard?: boolean }) {
     return (
         <View style={styles.pinWrap}>
             {pulse && (
@@ -55,16 +40,18 @@ function LegendPin({ color, pulse }: { color: string; pulse: boolean }) {
                 </>
             )}
             <View style={[styles.pinBody, { backgroundColor: color }]}>
-                <AlertTriangle size={17} color={DS.ink} strokeWidth={2.4} />
+                {hazard
+                    ? <Zap size={17} color={DS.ink} fill={DS.ink} strokeWidth={2} />
+                    : <AlertTriangle size={17} color={DS.ink} strokeWidth={2.4} />}
             </View>
         </View>
     );
 }
 
-function LegendRow({ color, pulse, term, body }: typeof LEGEND_ITEMS[0]) {
+function LegendRow({ color, pulse, hazard, term, body }: typeof LEGEND_ITEMS[0]) {
     return (
         <View style={styles.legendRow}>
-            <LegendPin color={color} pulse={pulse} />
+            <LegendPin color={color} pulse={pulse} hazard={hazard} />
             <View style={styles.legendText}>
                 <View style={styles.legendHeader}>
                     <Text style={styles.legendTerm}>{term}</Text>
@@ -94,17 +81,8 @@ const SLIDES: Slide[] = [
         Icon: Zap,
         iconColor: DS.amberDim,
         iconBg: 'rgba(245,158,11,0.14)',
-        title: 'Cortes de luz\nen tiempo real',
-        body: 'Datos oficiales de la ANDE actualizados cada hora, más reportes de usuarios de toda Paraguay.',
-        cta: 'Siguiente',
-    },
-    {
-        key: 'map',
-        Icon: MapPin,
-        iconColor: DS.red,
-        iconBg: 'rgba(239,68,68,0.14)',
-        title: 'Tu zona,\nsiempre actualizada',
-        body: 'El mapa muestra cortes planificados y activos cerca de vos. Si hay un corte, podés reportarlo en un toque.',
+        title: 'Sabé dónde\nse cortó la luz',
+        body: 'Los cortes que publica la ANDE y los que reportan tus vecinos, en un solo mapa.',
         cta: 'Siguiente',
     },
     {
@@ -112,8 +90,17 @@ const SLIDES: Slide[] = [
         Icon: null,
         iconColor: '',
         iconBg: '',
-        title: 'Conocé los marcadores',
-        body: 'Cada color en el mapa indica el estado del corte.',
+        title: 'Todo en un mapa',
+        body: 'Cada marcador dice qué pasa. Tocalo para ver horario, zona y comentarios.',
+        cta: 'Siguiente',
+    },
+    {
+        key: 'actions',
+        Icon: null,
+        iconColor: '',
+        iconBg: '',
+        title: 'Avisá lo que ves',
+        body: 'Con el botón amarillo del mapa ayudás a que tus vecinos sepan qué pasa.',
         cta: 'Siguiente',
     },
     {
@@ -124,36 +111,19 @@ const SLIDES: Slide[] = [
         iconColor: '',
         iconBg: '',
         title: 'Cuidá también\na los tuyos',
-        body: 'Seguí hasta 2 lugares más, como la casa de tus padres o tu oficina, aunque estén en otra ciudad.',
-        cta: 'Agregar una zona',
+        body: 'Seguí hasta 2 lugares más, como la casa de tus padres o tu oficina.',
+        cta: 'Agregar un lugar',
         secondary: 'Ahora no',
-    },
-    {
-        key: 'share',
-        Icon: null,
-        iconColor: '',
-        iconBg: '',
-        title: 'Avisá a tu familia\npor WhatsApp',
-        body: 'Que nadie se quede a oscuras sin aviso. Mandá el corte con un toque: horario, zona y mapa incluidos.',
-        cta: 'Siguiente',
-    },
-    {
-        key: 'ande',
-        Icon: null,
-        iconColor: '',
-        iconBg: '',
-        title: 'Reclamá a la ANDE\nen un toque',
-        body: 'Te armamos el mensaje con tu ubicación y la hora del corte. Escribile por WhatsApp o llamá al 160.',
-        cta: 'Siguiente',
     },
     {
         key: 'notifications',
         Icon: BellRing,
         iconColor: '#0A84FF',
         iconBg: 'rgba(10,132,255,0.14)',
-        title: 'Avisamos cuando\nhay un corte',
-        body: 'Activá las notificaciones y la ubicación para recibir alertas cuando haya un corte cerca de tu zona o de tus lugares.',
+        title: 'Te avisamos\ncuando hay un corte',
+        body: 'Activá la ubicación y las notificaciones para recibir alertas de cortes cerca tuyo.',
         cta: 'Activar y empezar',
+        secondary: 'Ahora no',
     },
 ];
 
@@ -164,7 +134,6 @@ export default function OnboardingScreen() {
     // "Agregar una zona" на слайде zones разворачивает редактор мест на
     // том же слайде (точка прогресса та же), а не отдельным шагом.
     const [editingPlaces, setEditingPlaces] = useState(false);
-    const [nisDraft, setNisDraft] = useState('');
     const touchStartX = useRef(0);
     const slide = SLIDES[index];
 
@@ -174,12 +143,20 @@ export default function OnboardingScreen() {
         if (diff < -50 && index > 0) setIndex(index - 1);
     };
 
-    const finish = async () => {
-        await Promise.allSettled([
-            Notifications.requestPermissionsAsync(),
-            Location.requestForegroundPermissionsAsync(),
-        ]);
+    const finish = async (askPermissions = true) => {
+        if (askPermissions) {
+            await Promise.allSettled([
+                Notifications.requestPermissionsAsync(),
+                Location.requestForegroundPermissionsAsync(),
+            ]);
+        } else {
+            await deferPermissions();
+        }
         await AsyncStorage.setItem(ONBOARDING_KEY, '1');
+        // Al arrancar todavía no había permiso: se registra el token ahora.
+        registerDevice();
+        // Quien recién instala ya vio todo acá: la hoja de novedades no le sale.
+        await markNewsSeen();
 
         // Если приложение открыли ссылкой на метку, а онбординг был не
         // пройден — сосед пришел из WhatsApp за конкретной меткой, и
@@ -200,18 +177,12 @@ export default function OnboardingScreen() {
     const isLegend = slide.key === 'legend';
     const isPlaces = slide.key === 'zones' && editingPlaces;
 
-    const isAnde = slide.key === 'ande';
-    const nisReady = isValidNis(nisDraft);
-
     const primary = async () => {
         if (slide.key === 'zones' && !editingPlaces) setEditingPlaces(true);
-        else if (isAnde && nisReady) {
-            await setNis(nisDraft).catch(() => {});
-            next();
-        } else next();
+        else next();
     };
-    const cta = isPlaces ? 'Siguiente' : isAnde && nisReady ? 'Guardar y seguir' : slide.cta;
-    const ctaDisabled = isAnde && nisDraft.length > 0 && !nisReady;
+    const cta = isPlaces ? 'Siguiente' : slide.cta;
+    const ctaDisabled = false;
     // "Ahora no" пропускает только этот слайд, "Saltar" — весь онбординг.
     const secondary = isPlaces ? null : slide.secondary;
 
@@ -236,10 +207,8 @@ export default function OnboardingScreen() {
                     />
                 ) : slide.key === 'zones' ? (
                     <ZonesIntro title={slide.title} body={slide.body} />
-                ) : slide.key === 'share' ? (
-                    <ShareIntro title={slide.title} body={slide.body} />
-                ) : isAnde ? (
-                    <AndeIntro title={slide.title} body={slide.body} nis={nisDraft} onChangeNis={setNisDraft} />
+                ) : slide.key === 'actions' ? (
+                    <ActionsIntro title={slide.title} body={slide.body} />
                 ) : isLegend ? (
                     <>
                         <Text style={styles.title}>{slide.title}</Text>
@@ -257,6 +226,8 @@ export default function OnboardingScreen() {
                         </View>
                         <Text style={styles.title}>{slide.title}</Text>
                         <Text style={styles.body}>{slide.body}</Text>
+                        {slide.key === 'welcome' && <Text style={styles.footNote}>Proyecto independiente. No afiliado a la ANDE.</Text>}
+                        {slide.key === 'notifications' && <Text style={styles.footNote}>Tu NIS de la ANDE lo pedimos recién cuando armes un reclamo.</Text>}
                     </>
                 )}
             </View>
@@ -264,11 +235,11 @@ export default function OnboardingScreen() {
             <View style={styles.footer}>
                 <PrimaryButton label={cta} onPress={primary} disabled={ctaDisabled} />
                 {secondary ? (
-                    <TouchableOpacity onPress={next} style={styles.skip}>
+                    <TouchableOpacity onPress={index === SLIDES.length - 1 ? () => finish(false) : next} style={styles.skip}>
                         <Text style={styles.skipText}>{secondary}</Text>
                     </TouchableOpacity>
                 ) : index < SLIDES.length - 1 ? (
-                    <TouchableOpacity onPress={finish} style={styles.skip}>
+                    <TouchableOpacity onPress={() => finish()} style={styles.skip}>
                         <Text style={styles.skipText}>Saltar</Text>
                     </TouchableOpacity>
                 ) : (
@@ -343,93 +314,36 @@ function ZonesIntro({ title, body }: { title: string; body: string }) {
 }
 
 /** Слайд "Avisá a tu familia por WhatsApp": пример переписки с бабушкой. */
-function ShareIntro({ title, body }: { title: string; body: string }) {
+// «Avisá lo que ves»: corte, avería y WhatsApp (antes eran dos slides de
+// compartir y reclamo; el NIS ahora se pide recién al armar el reclamo).
+const ACTIONS = [
+    { Icon: ZapOff, color: DS.redLight, bg: 'rgba(239,68,68,0.14)', title: 'Se cortó la luz', body: 'Reportalo y confirmá lo que reportan otros.' },
+    { Icon: Zap, color: HAZARD_COLOR, bg: HAZARD_BG, title: 'Veo una avería', body: 'Sacale una foto desde lejos. La revisamos y la publicamos.' },
+    { Icon: MessageCircle, color: '#4ADE80', bg: 'rgba(37,211,102,0.12)', title: 'Avisá por WhatsApp', body: 'Mandá el corte a tu familia, o armá el reclamo para la ANDE.' },
+];
+
+function ActionsIntro({ title, body }: { title: string; body: string }) {
     return (
-        <ScrollView style={styles.introWrap} showsVerticalScrollIndicator={false}>
+        <ScrollView style={{ alignSelf: 'stretch' }} contentContainerStyle={styles.actionsWrap} showsVerticalScrollIndicator={false}>
             <IntroHeading title={title} body={body} />
-
-            <View style={styles.chat}>
-                <View style={styles.chatHeader}>
-                    <View style={styles.chatAvatar}>
-                        <Text style={styles.chatAvatarText}>A</Text>
-                    </View>
-                    <View>
-                        <Text style={styles.chatName}>Abuela ❤️</Text>
-                        <Text style={styles.chatStatus}>en línea</Text>
+            <Image source={CABLE_BANNER_IMAGE} style={styles.actionsImage} accessibilityIgnoresInvertColors />
+            {ACTIONS.map(a => (
+                <View key={a.title} style={styles.actionRow}>
+                    <View style={[styles.actionIcon, { backgroundColor: a.bg }]}><a.Icon size={21} color={a.color} /></View>
+                    <View style={{ flex: 1 }}>
+                        <Text style={styles.actionTitle}>{a.title}</Text>
+                        <Text style={styles.actionBody}>{a.body}</Text>
                     </View>
                 </View>
-
-                <View style={styles.bubbleOut}>
-                    <Text style={styles.bubbleText}>
-                        Abu, mañana cortan la luz en tu barrio de 9 a 13 hs. Cargá el celu y sacá la carne del freezer 🙏
-                    </Text>
-                    <View style={styles.bubbleCard}>
-                        <Text style={styles.bubbleCardTitle}>Corte programado · ANDE</Text>
-                        <Text style={styles.bubbleCardBody}>Barrio Obrero, Asunción · 09:00 – 13:00</Text>
-                        <Text style={styles.bubbleCardLink}>luzalerts.lat/o/1284</Text>
-                    </View>
-                    <Text style={styles.bubbleMeta}>18:42 ✓✓</Text>
-                </View>
-
-                <View style={styles.bubbleIn}>
-                    <Text style={styles.bubbleText}>Gracias mi amor, ya pongo a cargar la radio 😘</Text>
-                    <Text style={styles.bubbleMeta}>18:44</Text>
-                </View>
-            </View>
-
-            {/* Иллюстрация, а не действие: делиться пока нечем. Кнопка
-                показывает, где искать ее на карте и в детали корта. */}
-            <View pointerEvents="none" style={styles.shareSample}>
-                <WhatsAppButton />
+            ))}
+            <View style={styles.actionDanger}>
+                <AlertTriangle size={14} color={DS.redLight} />
+                <Text style={styles.actionDangerText}>A un cable caído no te acerques: puede tener corriente. Si hay peligro, llamá al 160.</Text>
             </View>
         </ScrollView>
     );
 }
 
-function AndeIntro({ title, body, nis, onChangeNis }: {
-    title: string;
-    body: string;
-    nis: string;
-    onChangeNis: (value: string) => void;
-}) {
-    return (
-        <ScrollView style={styles.introWrap} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-            <IntroHeading title={title} body={body} />
-
-            <View style={styles.chat}>
-                <View style={styles.chatHeader}>
-                    <View style={[styles.chatAvatar, styles.andeAvatar]}>
-                        <Text style={styles.chatAvatarText}>A</Text>
-                    </View>
-                    <Text style={styles.chatName}>ANDE</Text>
-                    <Text style={styles.chatStatus}>0962 160 160</Text>
-                </View>
-
-                <View style={[styles.bubbleOut, styles.andeBubble]}>
-                    <Text style={styles.bubbleText}>
-                        {'Buenas. Quiero reportar falta de energía eléctrica.\n'}
-                        {'📍 Dirección: Villa Morra, Asunción\n'}
-                        {'🕒 Sin luz desde hoy a las 19:15\n'}
-                        {'🔢 NIS: '}
-                        <Text style={styles.andeNis}>{isValidNis(nis) ? nis : '•••••••'}</Text>
-                    </Text>
-                </View>
-            </View>
-
-            <Text style={[styles.placesLabel, styles.andeLabel]}>TU NIS (OPCIONAL)</Text>
-            <Text style={styles.andeHint}>
-                ANDE lo pide para los reclamos. Está arriba en tu factura y queda guardado solo en tu teléfono.
-            </Text>
-            <NisField value={nis} onChange={onChangeNis} />
-        </ScrollView>
-    );
-}
-
-/**
- * Шаг "¿Dónde querés recibir avisos?": своя зона + до двух мест.
- * Необязательный — "Siguiente" работает и без выбора: тогда зона берется
- * из GPS при запуске, как раньше.
- */
 function PlacesStep({ title, body }: { title: string; body: string }) {
     const [zoneLabel, setZoneLabel] = useState<string | null>(null);
     const [editingZone, setEditingZone] = useState(true);
@@ -474,6 +388,60 @@ function PlacesStep({ title, body }: { title: string; body: string }) {
 }
 
 const styles = StyleSheet.create({
+    footNote: {
+        color: DS.textMuted,
+        fontSize: 12,
+        textAlign: 'center',
+        marginTop: 20,
+        maxWidth: 300,
+    },
+    actionsWrap: {
+        gap: 10,
+        paddingBottom: 8,
+    },
+    actionsImage: {
+        width: '100%',
+        height: 120,
+        borderRadius: 14,
+    },
+    actionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        backgroundColor: DS.surface,
+        borderRadius: 14,
+        paddingVertical: 10,
+        paddingHorizontal: 12,
+    },
+    actionIcon: {
+        width: 42,
+        height: 42,
+        borderRadius: 21,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    actionTitle: {
+        color: DS.text,
+        fontSize: 15,
+        fontWeight: '700',
+    },
+    actionBody: {
+        color: DS.textMid,
+        fontSize: 13,
+        lineHeight: 18,
+    },
+    actionDanger: {
+        flexDirection: 'row',
+        gap: 8,
+        alignItems: 'flex-start',
+        paddingHorizontal: 2,
+    },
+    actionDangerText: {
+        flex: 1,
+        color: DS.textMuted,
+        fontSize: 12,
+        lineHeight: 17,
+    },
     introWrap: {
         flex: 1,
         width: '100%',
