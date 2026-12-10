@@ -266,15 +266,18 @@ function Review({ hazard, position, flaggedTab, bottom, onBack, onDone, onUnauth
     const [boxes, setBoxes] = useState<number[][] | null>(null);
     const [photoSize, setPhotoSize] = useState({ w: 1, h: 1 });
 
-    const run = async (fn: () => Promise<ModHazard>, advance: boolean) => {
+    /** true si salió bien. */
+    const run = async (fn: () => Promise<ModHazard>, advance: boolean): Promise<boolean> => {
         setBusy(true);
         try {
             const updated = await fn();
             setBust(b => b + 1);
             onDone(updated, advance);
+            return true;
         } catch (e) {
             if (isUnauthorized(e)) onUnauthorized();
             else Alert.alert('No se pudo', (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? 'Probá de nuevo.');
+            return false;
         } finally {
             setBusy(false);
         }
@@ -343,7 +346,11 @@ function Review({ hazard, position, flaggedTab, bottom, onBack, onDone, onUnauth
                     <View style={styles.toolRow}>
                         <Text style={styles.toolHint}>Tocá la foto donde hay que tapar ({boxes.length})</Text>
                         <SmallBtn label="Cancelar" onPress={() => setBoxes(null)} />
-                        <SmallBtn label="Guardar" strong onPress={() => { const b = boxes; setBoxes(null); run(() => editHazard(hazard.id, { blur_boxes: [...(hazard.blur_boxes ?? []), ...b] }), false); }} />
+                        <SmallBtn label="Guardar" strong onPress={async () => {
+                            // Los cuadrados se descartan recién cuando se guardaron: si falla, quedan para reintentar.
+                            const b = boxes;
+                            if (await run(() => editHazard(hazard.id, { blur_boxes: [...(hazard.blur_boxes ?? []), ...b] }), false)) setBoxes(null);
+                        }} />
                     </View>
                 ) : (
                     <View style={styles.toolRow}>
