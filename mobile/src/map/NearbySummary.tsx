@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { LayoutChangeEvent, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ChevronRight, MapPin, Zap } from 'lucide-react-native';
 import { Outage, OutageStatus } from '../api/types';
 import apiClient from '../api/client';
@@ -57,15 +57,16 @@ function Pill({ n, one, many, color, bg }: { n: number; one: string; many: strin
     );
 }
 
-export function NearbySummary({ place, counts, onPress, style }: {
+export function NearbySummary({ place, counts, onPress, style, onLayout }: {
     place: string | null;
     counts: NearbyCounts;
     onPress: () => void;
     style?: object;
+    onLayout?: (e: LayoutChangeEvent) => void;
 }) {
     const total = counts.active + counts.planned + counts.reports + counts.averias;
     return (
-        <TouchableOpacity activeOpacity={0.85} onPress={onPress} style={[styles.card, style]} accessibilityRole="button"
+        <TouchableOpacity activeOpacity={0.85} onPress={onPress} onLayout={onLayout} style={[styles.card, style]} accessibilityRole="button"
             accessibilityLabel={`Cerca tuyo${place ? `, ${place}` : ''}: ${counts.active} activos, ${counts.planned} programados, ${counts.reports} reportes, ${counts.averias} averías`}>
             <View style={styles.header}>
                 <MapPin size={14} color={DS.amber} />

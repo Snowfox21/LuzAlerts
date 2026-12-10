@@ -18,7 +18,7 @@
  * definir EXPO_PUBLIC_MAP_STYLE_URL al compilar, y se usa tal cual.
  */
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Map as MLMap, Marker as MLMarker, type StyleSpecification } from 'maplibre-gl';
+import { Map as MLMap, Marker as MLMarker, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
 import React, {
     createContext,
     forwardRef,
@@ -371,3 +371,70 @@ export const Marker = forwardRef<MapMarker, MarkerProps>(function Marker(
 
     return createPortal(content, host);
 });
+
+
+interface CircleProps {
+    center: LatLng;
+    /** En metros. */
+    radius: number;
+    fillColor?: string;
+    strokeColor?: string;
+    strokeWidth?: number;
+    lineDashPattern?: number[];
+}
+
+let circleSeq = 0;
+
+// Polígono de 64 lados: MapLibre no tiene círculos en metros.
+const circlePolygon = (center: LatLng, radius: number) => {
+    const coords: [number, number][] = [];
+    const latR = (center.latitude * Math.PI) / 180;
+    for (let i = 0; i <= 64; i++) {
+        const a = (i / 64) * 2 * Math.PI;
+        const dy = (radius * Math.sin(a)) / 111320;
+        const dx = (radius * Math.cos(a)) / (111320 * Math.cos(latR));
+        coords.push([center.longitude + dx, center.latitude + dy]);
+    }
+    return { type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [coords] } };
+};
+
+/** Como Circle de react-native-maps (zona afectada). Queda debajo de los marcadores. */
+export function Circle({ center, radius, fillColor = 'rgba(0,0,0,0.1)', strokeColor = '#000', strokeWidth = 1, lineDashPattern }: CircleProps) {
+    const map = useContext(MapContext);
+    const idRef = useRef(`luz-circle-${++circleSeq}`);
+    const dash = lineDashPattern?.join(',');
+
+    useEffect(() => {
+        if (!map) return;
+        const id = idRef.current;
+        const data = circlePolygon(center, radius);
+        const add = () => {
+            if (!map.isStyleLoaded()) return false;
+            const src = map.getSource(id) as GeoJSONSource | undefined;
+            if (src) { src.setData(data); return true; }
+            map.addSource(id, { type: 'geojson', data });
+            map.addLayer({ id: `${id}-fill`, type: 'fill', source: id, paint: { 'fill-color': fillColor } });
+            map.addLayer({
+                id: `${id}-line`, type: 'line', source: id,
+                paint: {
+                    'line-color': strokeColor, 'line-width': strokeWidth,
+                    ...(lineDashPattern ? { 'line-dasharray': lineDashPattern.map(d => d / strokeWidth) } : {}),
+                },
+            });
+            return true;
+        };
+        const onStyle = () => { if (add()) map.off('styledata', onStyle); };
+        if (!add()) map.on('styledata', onStyle);
+        return () => {
+            map.off('styledata', onStyle);
+            try {
+                if (map.getLayer(`${id}-line`)) map.removeLayer(`${id}-line`);
+                if (map.getLayer(`${id}-fill`)) map.removeLayer(`${id}-fill`);
+                if (map.getSource(id)) map.removeSource(id);
+            } catch { /* el mapa ya se desmontó */ }
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [map, center.latitude, center.longitude, radius, fillColor, strokeColor, strokeWidth, dash]);
+
+    return null;
+}

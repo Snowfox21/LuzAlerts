@@ -116,6 +116,12 @@ export async function resolveFlags(id: number, action: 'keep' | 'remove_photo' |
     return data;
 }
 
+/** «Quitar del mapa» una publicada (p. ej. algo de los medios que está mal). */
+export async function removeHazard(id: number): Promise<ModHazard> {
+    const { data } = await apiClient.post<ModHazard>(`/moderation/hazards/${id}/remove`, {}, { headers: await auth() });
+    return data;
+}
+
 /** URL de la foto para la moderación (pública u original) y los encabezados. */
 export async function photoSource(id: number, variant: 'public' | 'original', bust: number) {
     const base = apiClient.defaults.baseURL ?? '';

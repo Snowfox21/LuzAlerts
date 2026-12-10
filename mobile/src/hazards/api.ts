@@ -1,11 +1,24 @@
 import { Platform } from 'react-native';
 import apiClient from '../api/client';
 
-/** Averías con foto (docs/design/averia.md). */
+/** Averías con foto (docs/design/averia.md) y de medios (docs/design/averia-fuente-externa.md). */
 export type HazardCategory = 'cable' | 'poste' | 'chispas' | 'arbol_cables' | 'arbol_calle' | 'otra';
+
+export interface HazardSource {
+    outlet: string;
+    url: string;
+    title?: string | null;
+}
 
 export interface Hazard {
     id: number;
+    /** "user": con foto, revisada. "media": de notas de medios, sin foto. */
+    source?: 'user' | 'media';
+    /** "zone": zona afectada (evento masivo), un círculo de radius_m. */
+    kind?: 'point' | 'zone';
+    radius_m?: number | null;
+    /** La más nueva primero. */
+    sources?: HazardSource[];
     category: HazardCategory;
     category_label: string;
     latitude: number;
@@ -16,8 +29,12 @@ export interface Hazard {
     comment: string | null;
     published_at: string | null;
     seen_count: number;
-    photo_url: string;
+    photo_url: string | null;
 }
+
+export const isZone = (h: Hazard) => h.kind === 'zone';
+export const isMedia = (h: Hazard) => h.source === 'media';
+export const ZONE_COLOR = '#EF4444';
 
 export const HAZARD_COLOR = '#FB923C';
 export const HAZARD_BG = 'rgba(251,146,60,0.14)';
