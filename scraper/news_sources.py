@@ -11,8 +11,9 @@ blinds the app.
 RDN (rdn.com.py) has no RSS: it is read from its post sitemap instead, see
 SITEMAP_SOURCES below.
 
-The six RSS endpoints were verified reachable from the datacenter IP with no WAF and
-expose dated RSS (parsed with feedparser).
+The RSS endpoints expose dated RSS (parsed with feedparser). ABC Color and La Nación
+(Arc Publishing, behind Akamai) answer 429 to the datacenter IP; those requests fall
+back to the residential SOCKS tunnel, see _Fetcher.
 
 Media-sourced outages are stored as OutageSource.twitter (the existing
 'external / non-official' enum value) to avoid a DB enum migration; the outlet
@@ -21,8 +22,10 @@ rarely give an exact zona/horario — so these are redundancy, not a replacement
 """
 import asyncio
 import logging
+import os
 import re
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 
 import feedparser
 import httpx
@@ -36,7 +39,7 @@ _UA = (
     "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 )
 
-# (outlet name, RSS url) — verified 2026-07-25, reachable from datacenter IP, no WAF,
+# (outlet name, RSS url) — verified 2026-07-25 (ABC and La Nación need the tunnel since 2026-12),
 # each returns XML with dated <item>s (feedparser gives reliable publish dates).
 # Última Hora was dropped: its tag page is JS-rendered with no dates and yields
 # evergreen/historical noise, not a usable dated list.
@@ -46,7 +49,9 @@ RSS_SOURCES: list[tuple[str, str]] = [
     ("La Nación", "https://www.lanacion.com.py/arc/outboundfeeds/rss/?outputType=xml"),
     ("Hoy", "https://www.hoy.com.py/rss"),
     ("ADN Digital", "https://www.adndigital.com.py/feed/"),
-    ("Unicanal", "https://unicanal.com.py/feed/"),
+    # Unicanal quitado el 2026-12-10: unicanal.com.py/feed/ (y www.) da 404 y el
+    # sitio quedó en una portada estática con «Noticias» en construcción, sin RSS
+    # ni <link rel="alternate">. Volver a agregarlo si publican un feed nuevo.
 ]
 
 # Medios sin RSS: se leen del sitemap de notas (las más nuevas primero, con fecha).
@@ -141,36 +146,139 @@ def _to_outage(outlet: str, title: str, summary: str, link: str, published: date
 
 _XML_ACCEPT = "application/rss+xml, application/xml, text/xml, */*"
 
+# Salida de respaldo: el mismo túnel SOCKS residencial que usa la ANDE
+# (docker-compose.yml: ANDE_FALLBACK_PROXY=socks5://172.18.0.1:1080). Los feeds de
+# Arc Publishing (ABC Color, La Nación) están detrás de Akamai, que contesta 429 al
+# instante a httpx con UA de Chrome desde la IP del datacenter, ya en el primer
+# pedido: no es por ráfagas y reintentar directo no sirve. Por el túnel el mismo
+# pedido da 200. Igual que con la ANDE: primero directo, y el túnel solo si el
+# directo da 429/403. Vacío = sin respaldo.
+_FALLBACK_PROXY = os.environ.get("NEWS_FALLBACK_PROXY") or os.environ.get("ANDE_FALLBACK_PROXY") or None
+_BLOCKED = (403, 429)
+# Errores del servidor que suelen ser pasajeros: se reintentan como los de red.
+_TRANSIENT = (500, 502, 503, 504)
+# Retry-After más largo que esto: no se espera, se deja para la próxima corrida (4 h).
+_MAX_RETRY_AFTER = 30.0
 
-async def _fetch(client: httpx.AsyncClient, outlet: str, url: str) -> bytes | None:
-    """GET con 3 intentos; None si no se pudo (el error queda en el log)."""
-    for attempt in range(3):
+
+def _retry_after_seconds(resp: httpx.Response, default: float) -> float | None:
+    """Segundos de Retry-After (número o fecha HTTP); None si pide esperar demasiado."""
+    value = (resp.headers.get("Retry-After") or "").strip()
+    wait = default
+    if value:
         try:
-            resp = await client.get(url)
-            # Arc-hosted feeds (ABC, La Nación) rate-limit bursts with 429;
-            # a short backoff clears it (production polls only every 4h anyway).
-            if resp.status_code == 429:
-                await asyncio.sleep(3 * (attempt + 1))
+            wait = float(value)
+        except ValueError:
+            try:
+                when = parsedate_to_datetime(value)
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=timezone.utc)
+                wait = (when - datetime.now(timezone.utc)).total_seconds()
+            except (TypeError, ValueError):
+                wait = default
+    wait = max(wait, 0.0)
+    return None if wait > _MAX_RETRY_AFTER else wait
+
+
+class _Fetcher:
+    """Cliente HTTP de una fuente: directo primero y túnel si el host bloquea.
+
+    Si un host contestó 429/403 directo, los pedidos siguientes a ese host (notas
+    del sitemap) van derecho por el túnel, sin volver a golpear el directo.
+    """
+
+    def __init__(self) -> None:
+        self._kwargs = dict(
+            timeout=15.0, follow_redirects=True, headers={"User-Agent": _UA, "Accept": _XML_ACCEPT},
+        )
+        self._direct = httpx.AsyncClient(**self._kwargs)
+        self._proxied: httpx.AsyncClient | None = None
+        self._blocked_hosts: set[str] = set()
+
+    async def __aenter__(self) -> "_Fetcher":
+        return self
+
+    async def __aexit__(self, *exc) -> None:
+        await self._direct.aclose()
+        if self._proxied is not None:
+            await self._proxied.aclose()
+
+    def _proxy_client(self) -> httpx.AsyncClient:
+        if self._proxied is None:
+            self._proxied = httpx.AsyncClient(proxy=_FALLBACK_PROXY, **{**self._kwargs, "timeout": 30.0})
+        return self._proxied
+
+    async def _get(self, client: httpx.AsyncClient, label: str, url: str, via: str) -> httpx.Response | None:
+        """GET con hasta 3 intentos ante errores de red o 5xx transitorios.
+
+        429/403 y los demás 4xx se devuelven tal cual (sin reintento). Si el 5xx
+        persiste, se devuelve la última respuesta y el llamador la registra.
+        """
+        for attempt in range(3):
+            try:
+                resp = await client.get(url)
+            except httpx.HTTPError as e:
+                if attempt == 2:
+                    logger.warning("%s (%s) %s fetch failed: %s: %s", label, url, via, type(e).__name__, e)
+                    return None
+                await asyncio.sleep(2)
                 continue
-            resp.raise_for_status()
-            return resp.content
-        except Exception as e:
-            if attempt == 2:
-                logger.warning("%s (%s) fetch failed: %s", outlet, url, e)
+            if resp.status_code in _TRANSIENT and attempt < 2:
+                await asyncio.sleep(2)
+                continue
+            return resp
+        return None
+
+    async def fetch(self, label: str, url: str) -> bytes | None:
+        """Cuerpo de la respuesta, o None si no se pudo (el motivo queda en el log)."""
+        host = httpx.URL(url).host
+        resp = None
+        if host not in self._blocked_hosts:
+            resp = await self._get(self._direct, label, url, "direct")
+            if resp is None:
                 return None
-            await asyncio.sleep(2)
-    logger.warning("%s (%s): giving up after retries (rate-limited?)", outlet, url)
-    return None
+            if resp.status_code not in _BLOCKED:
+                return self._body(label, url, resp)
+            if not _FALLBACK_PROXY:
+                logger.warning("%s (%s): HTTP %s directo y sin túnel de respaldo", label, url, resp.status_code)
+                return None
+            logger.warning("%s: HTTP %s directo, reintento por el túnel", label, resp.status_code)
+            self._blocked_hosts.add(host)
+        elif not _FALLBACK_PROXY:
+            return None
+
+        # Por el túnel: un reintento como mucho si contesta 429, respetando Retry-After.
+        for attempt in range(2):
+            resp = await self._get(self._proxy_client(), label, url, "via tunnel")
+            if resp is None:
+                return None
+            if resp.status_code != 429 or attempt == 1:
+                break
+            wait = _retry_after_seconds(resp, default=5.0)
+            if wait is None:
+                break
+            await asyncio.sleep(wait)
+        if resp.status_code in _BLOCKED:
+            logger.warning("%s (%s): HTTP %s también por el túnel, queda para la próxima corrida", label, url, resp.status_code)
+            return None
+        return self._body(label, url, resp)
+
+    @staticmethod
+    def _body(label: str, url: str, resp: httpx.Response) -> bytes | None:
+        try:
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as e:
+            logger.warning("%s (%s) fetch failed: %s", label, url, e)
+            return None
+        return resp.content
 
 
 async def _parse_rss(outlet: str, url: str) -> list[dict]:
     # Fetch the feed ourselves with a browser UA and an explicit XML Accept header:
     # some CDNs (Arc Publishing — ABC, La Nación) serve an HTML page instead of the
     # feed unless the client asks for XML, which feedparser's own fetcher doesn't.
-    async with httpx.AsyncClient(
-        timeout=15.0, follow_redirects=True, headers={"User-Agent": _UA, "Accept": _XML_ACCEPT},
-    ) as client:
-        content = await _fetch(client, f"RSS {outlet}", url)
+    async with _Fetcher() as fetcher:
+        content = await fetcher.fetch(f"RSS {outlet}", url)
     if content is None:
         return []
 
@@ -245,10 +353,8 @@ def _article_meta(html: str) -> dict[str, str]:
 
 async def _parse_sitemap(outlet: str, url: str) -> list[dict]:
     """Medio sin RSS: notas recientes del sitemap cuyo slug parece de un corte."""
-    async with httpx.AsyncClient(
-        timeout=15.0, follow_redirects=True, headers={"User-Agent": _UA, "Accept": _XML_ACCEPT},
-    ) as client:
-        content = await _fetch(client, f"Sitemap {outlet}", url)
+    async with _Fetcher() as fetcher:
+        content = await fetcher.fetch(f"Sitemap {outlet}", url)
         if content is None:
             return []
         cutoff = datetime.now(timezone.utc) - timedelta(days=_MAX_AGE_DAYS)
@@ -259,100 +365,13 @@ async def _parse_sitemap(outlet: str, url: str) -> list[dict]:
 
         out: list[dict] = []
         for loc, when in candidates:
-            page = await _fetch(client, f"Nota {outlet}", loc)
+            page = await fetcher.fetch(f"Nota {outlet}", loc)
             if page is None:
                 continue
             meta = _article_meta(page.decode("utf-8", "replace"))
             title = meta.get("og:title") or _slug_text(loc).capitalize()
             summary = meta.get("og:description") or meta.get("description") or ""
             if not _keep(f"{title}. {summary}"):
-                continue
-            published = when
-            if meta.get("article:published_time"):
-                try:
-                    published = datetime.fromisoformat(meta["article:published_time"].replace("Z", "+00:00"))
-                except ValueError:
-                    pass
-            if published is not None and published.tzinfo is None:
-                published = published.replace(tzinfo=timezone.utc)
-            # lastmod cambia si editan una nota vieja: la edad se mide con la fecha
-            # de publicación real, y si no se sabe, la nota no entra.
-            if published is None or published < cutoff:
-                continue
-            out.append(_to_outage(outlet, title, summary, loc, published))
-    logger.info("Sitemap %s: %d outage-related items (%d candidates)", outlet, len(out), len(candidates))
-    return out
-
-
-_SITEMAP_URL_RE = re.compile(r"<url>\s*<loc>\s*([^<\s]+)\s*</loc>(?:\s*<lastmod>\s*([^<\s]+)\s*</lastmod>)?", re.IGNORECASE)
-_URL_DATE_RE = re.compile(r"/(\d{4})/(\d{2})/(\d{2})/")
-# Slug sin tildes: alcanza con que nombre a la ANDE o a un corte para bajar la nota.
-_SLUG_HINT_RE = re.compile(r"\b(ande|luz|energia|apagon|cortes?|suministro|interrupcion)\b")
-_META_RE = re.compile(
-    r"<meta\s+[^>]*(?:property|name)=[\"'](og:title|og:description|description|article:published_time)[\"'][^>]*>",
-    re.IGNORECASE,
-)
-_CONTENT_RE = re.compile(r"content=[\"']([^\"']*)[\"']", re.IGNORECASE)
-
-
-def _sitemap_entries(xml: str) -> list[tuple[str, datetime | None]]:
-    """(url, fecha) del sitemap. La fecha sale de lastmod o, si falta, de /AAAA/MM/DD/."""
-    out = []
-    for loc, lastmod in _SITEMAP_URL_RE.findall(xml):
-        when = None
-        if lastmod:
-            try:
-                when = datetime.fromisoformat(lastmod.replace("Z", "+00:00"))
-                if when.tzinfo is None:
-                    when = when.replace(tzinfo=timezone.utc)
-            except ValueError:
-                when = None
-        if when is None:
-            m = _URL_DATE_RE.search(loc)
-            if m:
-                when = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)), tzinfo=timezone.utc)
-        out.append((loc, when))
-    return out
-
-
-def _slug_text(url: str) -> str:
-    slug = url.rstrip("/").rsplit("/", 1)[-1]
-    return slug.replace("-", " ").lower()
-
-
-def _article_meta(html: str) -> dict[str, str]:
-    import html as html_lib
-    meta: dict[str, str] = {}
-    for m in _META_RE.finditer(html):
-        c = _CONTENT_RE.search(m.group(0))
-        if c and m.group(1).lower() not in meta:
-            meta[m.group(1).lower()] = html_lib.unescape(c.group(1)).strip()
-    return meta
-
-
-async def _parse_sitemap(outlet: str, url: str) -> list[dict]:
-    """Medio sin RSS: notas recientes del sitemap cuyo slug parece de un corte."""
-    async with httpx.AsyncClient(
-        timeout=15.0, follow_redirects=True, headers={"User-Agent": _UA, "Accept": _XML_ACCEPT},
-    ) as client:
-        content = await _fetch(client, f"Sitemap {outlet}", url)
-        if content is None:
-            return []
-        cutoff = datetime.now(timezone.utc) - timedelta(days=_MAX_AGE_DAYS)
-        candidates = [
-            (loc, when) for loc, when in _sitemap_entries(content.decode("utf-8", "replace"))
-            if (when is None or when >= cutoff) and _SLUG_HINT_RE.search(_slug_text(loc))
-        ][:_SITEMAP_MAX_ARTICLES]
-
-        out: list[dict] = []
-        for loc, when in candidates:
-            page = await _fetch(client, f"Nota {outlet}", loc)
-            if page is None:
-                continue
-            meta = _article_meta(page.decode("utf-8", "replace"))
-            title = meta.get("og:title") or _slug_text(loc).capitalize()
-            summary = meta.get("og:description") or meta.get("description") or ""
-            if not _is_outage_item(f"{title}. {summary}"):
                 continue
             published = when
             if meta.get("article:published_time"):
