@@ -51,6 +51,8 @@ self.addEventListener('notificationclick', event => {
     // Recordatorio "¿Volvió la luz?": abre el reporte; avisos de cortes: el mapa.
     const url = data.report_id != null
         ? `${base}report/${encodeURIComponent(data.report_id)}`
+        : data.hazard_id != null && data.status === 'published'
+            ? `${base}averia/${encodeURIComponent(data.hazard_id)}`
         : data.lat != null && data.lon != null
             ? `${base}?focusLat=${encodeURIComponent(data.lat)}&focusLon=${encodeURIComponent(data.lon)}`
             : base;

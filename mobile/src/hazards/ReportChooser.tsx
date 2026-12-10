@@ -1,0 +1,53 @@
+import React from 'react';
+import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ChevronRight, Zap, ZapOff } from 'lucide-react-native';
+import { DS } from '../components/DesignSystem';
+import { HAZARD_BG, HAZARD_COLOR } from './api';
+
+/** «¿Qué pasa?»: el botón amarillo del mapa ofrece corte o avería. */
+export function ReportChooser({ visible, onClose, onOutage, onHazard }: {
+    visible: boolean;
+    onClose: () => void;
+    onOutage: () => void;
+    onHazard: () => void;
+}) {
+    const { bottom } = useSafeAreaInsets();
+    const options = [
+        { key: 'outage', Icon: ZapOff, color: DS.redLight, bg: 'rgba(239,68,68,0.14)', title: 'Se cortó la luz', sub: 'Avisá a tus vecinos que no tenés luz.', onPress: onOutage },
+        { key: 'hazard', Icon: Zap, color: HAZARD_COLOR, bg: HAZARD_BG, title: 'Veo una avería', sub: 'Cable caído, poste, chispas o un árbol sobre los cables. Con foto.', onPress: onHazard },
+    ];
+    return (
+        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Cerrar" />
+            <View style={[styles.sheet, { paddingBottom: bottom + 20 }]}>
+                <View style={styles.handle} />
+                <Text style={styles.title}>¿Qué pasa?</Text>
+                {options.map(o => (
+                    <TouchableOpacity key={o.key} style={styles.option} onPress={() => { onClose(); o.onPress(); }} activeOpacity={0.85} accessibilityRole="button">
+                        <View style={[styles.icon, { backgroundColor: o.bg }]}><o.Icon size={24} color={o.color} /></View>
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.optTitle}>{o.title}</Text>
+                            <Text style={styles.optSub}>{o.sub}</Text>
+                        </View>
+                        <ChevronRight size={18} color={DS.textMuted} />
+                    </TouchableOpacity>
+                ))}
+                <TouchableOpacity onPress={onClose} style={styles.cancel}><Text style={styles.cancelText}>Cancelar</Text></TouchableOpacity>
+            </View>
+        </Modal>
+    );
+}
+
+const styles = StyleSheet.create({
+    backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+    sheet: { backgroundColor: DS.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, gap: 12 },
+    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: '#475569', marginTop: 12, marginBottom: 6 },
+    title: { color: DS.text, fontSize: 22, fontWeight: '800' },
+    option: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: DS.surface, borderRadius: 14, padding: 16 },
+    icon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+    optTitle: { color: DS.text, fontSize: 16, fontWeight: '800' },
+    optSub: { color: DS.textMid, fontSize: 13, lineHeight: 18, marginTop: 2 },
+    cancel: { alignItems: 'center', paddingVertical: 8 },
+    cancelText: { color: DS.textMuted, fontSize: 14 },
+});

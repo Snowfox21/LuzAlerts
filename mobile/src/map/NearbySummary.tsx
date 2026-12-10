@@ -4,6 +4,7 @@ import { ChevronRight, MapPin, Zap } from 'lucide-react-native';
 import { Outage, OutageSource, OutageStatus } from '../api/types';
 import { CHROME_MAX_FONT_SCALE, DS } from '../components/DesignSystem';
 import { distanceMeters } from '../utils/geo';
+import { HAZARD_BG, HAZARD_COLOR } from '../hazards/api';
 
 /**
  * Resumen «Cerca tuyo» arriba del mapa: cuántos cortes activos, programados y
@@ -18,10 +19,19 @@ export interface NearbyCounts {
     active: number;
     planned: number;
     reports: number;
+    averias: number;
 }
 
-export function countNearby(outages: Outage[], latitude: number, longitude: number): NearbyCounts {
-    const counts: NearbyCounts = { active: 0, planned: 0, reports: 0 };
+export function countNearby(
+    outages: Outage[],
+    latitude: number,
+    longitude: number,
+    hazards: { latitude: number; longitude: number }[] = [],
+): NearbyCounts {
+    const counts: NearbyCounts = { active: 0, planned: 0, reports: 0, averias: 0 };
+    for (const h of hazards) {
+        if (distanceMeters(latitude, longitude, h.latitude, h.longitude) <= NEARBY_RADIUS_M) counts.averias += 1;
+    }
     for (const o of outages) {
         if (o.latitude == null || o.longitude == null) continue;
         if (distanceMeters(latitude, longitude, o.latitude, o.longitude) > NEARBY_RADIUS_M) continue;
@@ -49,10 +59,10 @@ export function NearbySummary({ place, counts, onPress, style }: {
     onPress: () => void;
     style?: object;
 }) {
-    const total = counts.active + counts.planned + counts.reports;
+    const total = counts.active + counts.planned + counts.reports + counts.averias;
     return (
         <TouchableOpacity activeOpacity={0.85} onPress={onPress} style={[styles.card, style]} accessibilityRole="button"
-            accessibilityLabel={`Cerca tuyo${place ? `, ${place}` : ''}: ${counts.active} activos, ${counts.planned} programados, ${counts.reports} reportes`}>
+            accessibilityLabel={`Cerca tuyo${place ? `, ${place}` : ''}: ${counts.active} activos, ${counts.planned} programados, ${counts.reports} reportes, ${counts.averias} averías`}>
             <View style={styles.header}>
                 <MapPin size={14} color={DS.amber} />
                 <Text style={styles.kicker} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>CERCA TUYO</Text>
@@ -69,6 +79,10 @@ export function NearbySummary({ place, counts, onPress, style }: {
                     <Pill n={counts.active} one="activo" many="activos" color={DS.redLight} bg="rgba(239,68,68,0.14)" />
                     <Pill n={counts.planned} one="programado" many="programados" color={DS.amber} bg="rgba(251,191,36,0.14)" />
                     <Pill n={counts.reports} one="reporte" many="reportes" color={DS.violetLight} bg="rgba(168,85,247,0.14)" />
+                    {/* La de averías solo si hay alguna (docs/design/averia.md) */}
+                    {counts.averias > 0 && (
+                        <Pill n={counts.averias} one="avería" many="averías" color={HAZARD_COLOR} bg={HAZARD_BG} />
+                    )}
                 </View>
             )}
         </TouchableOpacity>
