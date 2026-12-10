@@ -35,6 +35,8 @@ Hay dos tipos.
   menos de 15 km del centro de su ciudad; si no, se descarta.
 - Las denuncias la ocultan igual que a las demás (3 abiertas). La moderación la quita
   con «Quitar del mapa» (`POST /moderation/hazards/{id}/remove`).
+- Lo quitado o lo ocultado no vuelve: una nota ya leída no crea nada, y otra nota sobre lo
+  mismo en el mismo lugar (2 km para zonas, 300 m para averías) tampoco.
 
 ## Mapa con zonas afectadas
 
@@ -88,7 +90,7 @@ Hay dos tipos.
 
 - `source`: `user` | `media`;
 - `kind`: `point` | `zone`, y `radius_m` para las zonas;
-- `sources`: `[{outlet, url, title}]`, la más nueva primero;
+- `sources`: `[{outlet, url, title}]`, la más nueva primero por fecha de publicación;
 - `photo_url`: `null` cuando no hay foto (`/media/hazards/{id}.jpg` responde 404).
 
 ## Para verificar

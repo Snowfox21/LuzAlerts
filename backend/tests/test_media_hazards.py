@@ -120,3 +120,30 @@ async def test_public_api_without_photo(client, monkeypatch):
         h.published_at = h.refreshed_at = real_now - timedelta(hours=25)
         await s.commit()
     assert got["id"] not in [h["id"] for h in (await client.get("/hazards/")).json()]
+
+
+async def test_removed_media_hazard_is_not_recreated(client):
+    from app.models import HazardStatus
+    await save_media_hazards([TREE], geocode=fake_geocode, now=NOW)
+    async with TestingSessionLocal() as s:
+        h = (await s.execute(select(HazardReport).where(HazardReport.source == "media"))).scalar_one()
+        h.status = HazardStatus.removed
+        await s.commit()
+    # La misma nota y otra nota sobre el mismo árbol: ninguna lo vuelve a publicar.
+    other = _item("Lapacho sobre los cables en Villa Morra", "Un árbol cayó sobre los cables en la avenida Mcal. López y Brasilia, en Asunción.", outlet="Hoy")
+    stats = await save_media_hazards([TREE, other], geocode=fake_geocode, now=NOW)
+    assert stats["created"] == 0
+    async with TestingSessionLocal() as s:
+        n = len((await s.execute(select(HazardReport).where(HazardReport.source == "media"))).scalars().all())
+    assert n == 1
+
+
+async def test_sources_sorted_by_publication(client):
+    from app.routers.hazards import to_out
+    h = HazardReport(id=1, source="media", kind="zone", category="otra", latitude=0, longitude=0,
+                     published_at=NOW, seen_count=0,
+                     sources=[{"outlet": "Nueva", "url": "https://a", "published": "2026-12-09T14:00:00"},
+                              {"outlet": "Vieja", "url": "https://b", "published": "2026-12-09T09:00:00"}])
+    from app.models import HazardCategory
+    h.category = HazardCategory("otra")
+    assert [s.outlet for s in to_out(h).sources] == ["Nueva", "Vieja"]

@@ -201,7 +201,19 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
         return city_centers[city]
 
     async with AsyncSessionLocal() as session:
+        # Lo que ya se cargó de los medios en la ventana, esté como esté. Una nota
+        # ya leída no vuelve a crear nada: si la moderación la quitó o las
+        # denuncias la ocultaron, esa decisión se respeta.
+        recent = (await session.execute(select(HazardReport).where(
+            HazardReport.source == "media",
+            HazardReport.created_at > now - timedelta(hours=2 * settings.HAZARD_MEDIA_HOURS),
+        ))).scalars().all()
+        seen_urls = {s.get("url") for h in recent for s in (h.sources or [])}
+        blocked = [h for h in recent if h.status != HazardStatus.published or h.hidden_by_flags]
+
         for c in cands:
+            if c["source"]["url"] in seen_urls:
+                continue
             try:
                 center = await city_center(c["city"])
                 if center is None:
@@ -227,6 +239,15 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                 if c["kind"] == "point":
                     q = q.where(HazardReport.category == HazardCategory(c["category"]))
                 existing = (await session.execute(q.limit(1))).scalar_one_or_none()
+                # Otra nota sobre algo que la moderación ya quitó en el mismo lugar:
+                # tampoco se vuelve a publicar.
+                if any(
+                    b.kind == c["kind"] and (c["kind"] == "zone" or b.category == HazardCategory(c["category"]))
+                    and _km(b.latitude, b.longitude, lat, lon) * 1000 <= near_m
+                    for b in blocked
+                ):
+                    stats["skipped"] += 1
+                    continue
                 if existing is not None:
                     if existing.source != "media":
                         stats["skipped"] += 1  # ya la marcó un vecino con foto
@@ -235,6 +256,7 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                     if c["source"]["url"] in urls:
                         continue  # la misma nota leída otra vez no extiende la vida
                     existing.sources = [*(existing.sources or []), c["source"]]
+                    seen_urls.add(c["source"]["url"])
                     existing.refreshed_at = max(existing.refreshed_at or existing.published_at, c["published"])
                     stats["refreshed"] += 1
                     continue
@@ -248,6 +270,7 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                     refreshed_at=c["published"],
                 ))
                 await session.flush()
+                seen_urls.add(c["source"]["url"])
                 stats["created"] += 1
             except Exception as e:
                 logger.warning("Avería de medios %s (%s) no guardada: %s", c.get("title"), c["kind"], e)

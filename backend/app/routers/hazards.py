@@ -70,9 +70,10 @@ class FlagBody(DeviceBody):
 
 
 def to_out(h: HazardReport) -> HazardOut:
-    # La más nueva primero: es la que se muestra en «Por datos de una fuente externa».
-    sources = [SourceOut(outlet=s.get("outlet", ""), url=s.get("url", ""), title=s.get("title"))
-               for s in reversed(h.sources or []) if s.get("url")]
+    # La más nueva primero (por fecha de publicación, no por orden de carga): es la
+    # que se muestra en «Por datos de una fuente externa».
+    ordered = sorted((s for s in (h.sources or []) if s.get("url")), key=lambda s: s.get("published") or "", reverse=True)
+    sources = [SourceOut(outlet=s.get("outlet", ""), url=s.get("url", ""), title=s.get("title")) for s in ordered]
     return HazardOut(
         id=h.id, source=h.source, kind=h.kind, radius_m=h.radius_m, sources=sources,
         category=h.category, category_label=CATEGORY_LABELS[h.category],
