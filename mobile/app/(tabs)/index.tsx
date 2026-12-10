@@ -194,11 +194,22 @@ export default function MapScreen() {
                 const pos = status === 'granted'
                     ? (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }))
                     : null;
-                // GPS отвечает асинхронно и может опоздать к фокусу из пуша.
-                if (explicitFocusRef.current) return;
-                if (pos && isWithinParaguay(pos.coords.latitude, pos.coords.longitude)) {
+                const gpsOk = !!pos && isWithinParaguay(pos.coords.latitude, pos.coords.longitude);
+                // El punto de «Cerca tuyo» es del GPS aunque el mapa se haya abierto
+                // enfocado en otro lado (push, enlace): solo la vista respeta ese foco.
+                if (pos && gpsOk) {
                     pointFromGpsRef.current = true;
                     setUserPoint({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+                }
+                // GPS отвечает асинхронно и может опоздать к фокусу из пуша.
+                if (explicitFocusRef.current) {
+                    if (!gpsOk) {
+                        const home = await getHomeZone();
+                        if (home) setUserPoint({ latitude: home.latitude, longitude: home.longitude });
+                    }
+                    return;
+                }
+                if (pos && gpsOk) {
                     saveRegion({
                         latitude: pos.coords.latitude,
                         longitude: pos.coords.longitude,
@@ -209,7 +220,7 @@ export default function MapScreen() {
                 }
             } catch {}
             const home = await getHomeZone();
-            if (home) {
+            if (home && !pointFromGpsRef.current) {
                 pointFromGpsRef.current = false;
                 setUserPoint({ latitude: home.latitude, longitude: home.longitude });
             }
