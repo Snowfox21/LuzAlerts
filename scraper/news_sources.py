@@ -213,7 +213,7 @@ class _Fetcher:
                 return await client.get(url)
             except httpx.HTTPError as e:
                 if attempt == 2:
-                    logger.warning("%s (%s) %s fetch failed: %s", label, url, via, e)
+                    logger.warning("%s (%s) %s fetch failed: %s: %s", label, url, via, type(e).__name__, e)
                     return None
                 await asyncio.sleep(2)
         return None
