@@ -267,29 +267,26 @@ def candidates_from_items(items: list[dict], now: datetime | None = None, max_ag
             continue
         cities = extract_cities(text)
         barrios_on, cities_on = restored_places(text)
-        if barrios_on or cities_on:
-            for b in barrios_on:
-                out.append({"kind": "power", "category": "otra", "city": "Asunción", "barrio": b,
-                            "street": None, "title": title, "published": published, "source": source})
-            for city in cities_on:
-                out.append({"kind": "power", "category": "otra", "city": city, "barrio": None,
-                            "street": None, "title": title, "published": published, "source": source})
-            # Lo que la misma nota dice que sigue mal también cuenta.
-            if is_mass_event(text):
-                for city in extract_cities(outage_part(text)):
-                    if city not in cities_on:
-                        out.append({"kind": "zone", "category": classify(text) or "otra", "city": city,
-                                    "title": title, "published": published, "source": source})
-            continue
+        for b in barrios_on:
+            out.append({"kind": "power", "category": "otra", "city": "Asunción", "barrio": b,
+                        "street": None, "title": title, "published": published, "source": source})
+        for city in cities_on:
+            out.append({"kind": "power", "category": "otra", "city": city, "barrio": None,
+                        "street": None, "title": title, "published": published, "source": source})
+        # Con reposición, lo demás se lee en lo que queda de la nota: que vuelva la
+        # luz no dice que el poste caído o el corte de al lado ya estén bien.
+        rest = outage_part(text) if (barrios_on or cities_on) else text
         if is_mass_event(text):
-            for city in cities:
-                out.append({"kind": "zone", "category": classify(text) or "otra", "city": city,
-                            "title": title, "published": published, "source": source})
+            for city in (extract_cities(rest) if rest is not text else cities):
+                if city not in cities_on:
+                    out.append({"kind": "zone", "category": classify(text) or "otra", "city": city,
+                                "title": title, "published": published, "source": source})
             continue
-        category = classify(text)
-        place = extract_place(text) if category else None
-        if category and place and cities:
-            out.append({"kind": "point", "category": category, "city": cities[0], **place,
+        category = classify(rest)
+        place = extract_place(rest) if category else None
+        rest_cities = extract_cities(rest) or cities
+        if category and place and rest_cities:
+            out.append({"kind": "point", "category": category, "city": rest_cities[0], **place,
                         "title": title, "published": published, "source": source})
     return out
 

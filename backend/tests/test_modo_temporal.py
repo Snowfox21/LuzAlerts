@@ -241,3 +241,11 @@ async def test_events_feed_and_share_skip_hay_luz(client, db, mock_geocoder):
     ids = [e["id"] for e in (await client.get("/events.json")).json()["events"]]
     assert f"report-{hay['id']}" not in ids
     assert (await client.get(f"/reports/by-code/{hay['share_code']}")).status_code == 404
+
+
+def test_restoration_article_keeps_point_hazard():
+    from media_hazards import candidates_from_items
+    CENTERS_TXT = _item("ANDE normalizó el servicio en Luque. Un poste caído en la calle España de Luque sigue siendo un peligro.")
+    got = sorted((c["kind"], c.get("category"), c.get("street")) for c in candidates_from_items([CENTERS_TXT], now=NOW))
+    assert ("point", "poste", "España") in got
+    assert ("power", "otra", None) in got

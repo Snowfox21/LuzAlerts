@@ -518,7 +518,8 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                     </View>
                 ) : null}
 
-                {!report.resolved && (mine || (corroborated && ownPoint)) ? (
+                {/* El reclamo a la ANDE es por falta de luz: no para «acá hay luz». */}
+                {!report.resolved && report.kind !== 'hay_luz' && (mine || (corroborated && ownPoint)) ? (
                     <AndeComplaintCard
                         report={mine ? report : ownPoint!}
                         defaultScope={(report.confirmation_count ?? 0) >= 2 ? 'block' : 'house'}
