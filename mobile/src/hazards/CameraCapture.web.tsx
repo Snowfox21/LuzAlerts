@@ -5,13 +5,10 @@ import { AlertTriangle, Camera, MapPin, X, Zap } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 import { categoryLabel, HazardCategory, HAZARD_COLOR, isTreeCategory } from './api';
 import { Fix, useLocationFix } from './useLocationFix';
+import { EXAMPLES } from './examples';
 
 export type { Fix } from './useLocationFix';
 
-const EXAMPLES = {
-    cable: require('../../assets/averia/ejemplo-cable.jpg'),
-    tree: require('../../assets/averia/ejemplo-arbol.jpg'),
-};
 
 /**
  * En la PWA se usa la cámara del sistema (<input capture="environment">):

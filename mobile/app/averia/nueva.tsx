@@ -19,6 +19,7 @@ import {
     CATEGORIES, categoryLabel, createHazard, HazardCategory, hazardErrorMessage, HAZARD_BG, HAZARD_COLOR, isTreeCategory,
 } from '../../src/hazards/api';
 import { buildMuniMessage, isAsuncion, MUNI_WHATSAPP_DISPLAY, muniWhatsAppUrl } from '../../src/hazards/municipalidad';
+import { EXAMPLES } from '../../src/hazards/examples';
 
 /**
  * «Veo una avería» (docs/design/averia.md): ¿qué ves? → cámara → revisar →
@@ -27,10 +28,6 @@ import { buildMuniMessage, isAsuncion, MUNI_WHATSAPP_DISPLAY, muniWhatsAppUrl } 
  */
 type Step = 'category' | 'camera' | 'review' | 'sent';
 
-const EXAMPLES = {
-    cable: require('../../assets/averia/ejemplo-cable.jpg'),
-    tree: require('../../assets/averia/ejemplo-arbol.jpg'),
-};
 
 export default function NewHazardScreen() {
     const router = useRouter();
