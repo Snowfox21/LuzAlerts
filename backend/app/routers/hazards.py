@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_serializer
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -159,13 +159,16 @@ async def mark_seen(request: Request, hazard_id: int, body: DeviceBody, db: Asyn
     h = await _visible(db, hazard_id)
     db.add(HazardSeen(hazard_id=h.id, device_id=body.device_id))
     try:
-        await db.commit()
+        await db.flush()
     except IntegrityError:
         await db.rollback()
         return to_out(await _visible(db, hazard_id))
-    h.seen_count = (await db.execute(
-        select(func.count(HazardSeen.id)).where(HazardSeen.hazard_id == h.id))).scalar_one()
+    # Suma atómica en la misma transacción que la fila única: dos «lo veo» a la
+    # vez no se pisan el contador.
+    await db.execute(update(HazardReport).where(HazardReport.id == h.id)
+                     .values(seen_count=HazardReport.seen_count + 1))
     await db.commit()
+    await db.refresh(h)
     return to_out(h)
 
 

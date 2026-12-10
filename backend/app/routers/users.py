@@ -5,10 +5,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.limiter import limiter
 from app.models import (
-    MAX_TRACKED_PLACES, HazardFlag, HazardReport, HazardSeen, OutageComment, Subscription, TrackedPlace, User,
+    MAX_TRACKED_PLACES, FeedbackMessage, HazardFlag, HazardReport, HazardSeen, OutageComment, Subscription, TrackedPlace, User,
     UserReport,
 )
 from app.photos import remove_media
+from app.routers.feedback import _device_hash
 from app.schemas import TrackedPlaceCreate, TrackedPlaceOut, TrackedPlaceUpdate, UserCreate, UserOut
 from app.security import require_admin_key
 
@@ -98,6 +99,8 @@ async def delete_my_data(request: Request, device_id: str, db: AsyncSession = De
     await db.execute(delete(OutageComment).where(OutageComment.device_id == device_id))
     await db.execute(delete(HazardSeen).where(HazardSeen.device_id == device_id))
     await db.execute(delete(HazardFlag).where(HazardFlag.device_id == device_id))
+    # Lo que mandó a soporte (texto, correo, datos técnicos), aunque no tenga usuario.
+    await db.execute(delete(FeedbackMessage).where(FeedbackMessage.device_hash == _device_hash(device_id)))
     user = (await db.execute(select(User).where(User.device_id == device_id))).scalar_one_or_none()
     photos: list[tuple[str, str]] = []
     if user is not None:

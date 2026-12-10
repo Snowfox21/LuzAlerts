@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from PIL import Image
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.config import settings
 from app.models import FeedbackMessage, HazardReport, HazardStatus, ModerationSession, User
@@ -280,3 +280,15 @@ async def test_delete_my_data_removes_hazard_photos(client, db):
     assert (await client.delete(f"/users/{dev}/data")).status_code == 204
     assert await db.get(HazardReport, hid) is None
     assert not any(os.path.exists(f) for f in files)
+
+
+@pytest.mark.asyncio
+async def test_delete_my_data_removes_feedback(client, db, mails):
+    from app.models import FeedbackMessage
+    r = await client.post("/feedback/", json={"device_id": "device-borra-fb", "kind": "falla", "text": "La app se cierra al abrir el mapa"})
+    assert r.status_code == 202
+    assert (await db.execute(select(func.count(FeedbackMessage.id)))).scalar_one() >= 1
+    before = (await db.execute(select(func.count(FeedbackMessage.id)))).scalar_one()
+    assert (await client.delete("/users/device-borra-fb/data")).status_code == 204
+    after = (await db.execute(select(func.count(FeedbackMessage.id)))).scalar_one()
+    assert after == before - 1
