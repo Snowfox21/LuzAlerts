@@ -90,7 +90,9 @@ export default function MapScreen() {
     // "Mi zona". Sin ninguno de los dos el resumen no se muestra.
     const [userPoint, setUserPoint] = useState<{ latitude: number; longitude: number } | null>(null);
     // El punto del resumen sale del GPS o, fuera de Paraguay / sin permiso, de «Mi zona».
-    const pointFromHomeRef = useRef(false);
+    // true si el punto vino del GPS. Si no (todavía no hay punto o es «Mi zona»),
+    // al volver al mapa se relee «Mi zona»: puede que recién la hayan guardado.
+    const pointFromGpsRef = useRef(false);
     const [dataTick, setDataTick] = useState(0);
     const [placeLabel, setPlaceLabel] = useState<string | null>(null);
     const [topBarHeight, setTopBarHeight] = useState(0);
@@ -172,7 +174,7 @@ export default function MapScreen() {
                 // GPS отвечает асинхронно и может опоздать к фокусу из пуша.
                 if (explicitFocusRef.current) return;
                 if (pos && isWithinParaguay(pos.coords.latitude, pos.coords.longitude)) {
-                    pointFromHomeRef.current = false;
+                    pointFromGpsRef.current = true;
                     setUserPoint({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
                     saveRegion({
                         latitude: pos.coords.latitude,
@@ -185,7 +187,7 @@ export default function MapScreen() {
             } catch {}
             const home = await getHomeZone();
             if (home) {
-                pointFromHomeRef.current = true;
+                pointFromGpsRef.current = false;
                 setUserPoint({ latitude: home.latitude, longitude: home.longitude });
             }
             const region = await homeRegion();
@@ -230,9 +232,9 @@ export default function MapScreen() {
     // Al volver de Ajustes con otra «Mi zona», el resumen la sigue (las pestañas
     // no se desmontan, así que el efecto inicial no vuelve a correr).
     useFocusEffect(useCallback(() => {
-        if (!pointFromHomeRef.current) return;
+        if (pointFromGpsRef.current) return;
         getHomeZone().then(home => {
-            if (!home || !pointFromHomeRef.current) return;
+            if (!home || pointFromGpsRef.current) return;
             setUserPoint(p => (p && p.latitude === home.latitude && p.longitude === home.longitude
                 ? p : { latitude: home.latitude, longitude: home.longitude }));
         }).catch(() => {});
@@ -328,7 +330,7 @@ export default function MapScreen() {
             const home = await homeRegion();
             const zone = await getHomeZone();
             if (zone) {
-                pointFromHomeRef.current = true;
+                pointFromGpsRef.current = false;
                 setUserPoint({ latitude: zone.latitude, longitude: zone.longitude });
             }
             saveRegion(home);
@@ -336,7 +338,7 @@ export default function MapScreen() {
             Alert.alert('Estás fuera de Paraguay', 'LuzAlerts muestra cortes solo en Paraguay, así que te llevamos a tu zona. Podés cambiarla en Ajustes.');
             return;
         }
-        pointFromHomeRef.current = false;
+        pointFromGpsRef.current = true;
         setUserPoint({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
         const region = {
             latitude: pos.coords.latitude,
