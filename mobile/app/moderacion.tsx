@@ -360,6 +360,10 @@ function Review({ hazard, position, flaggedTab, bottom, onBack, onDone, onUnauth
     // lo que espera blur_boxes. Con un marco 3:2 y «cover» una foto vertical
     // salía recortada y el cuadrado tapaba otra zona.
     const [aspect, setAspect] = useState(3 / 2);
+    // «Publicar» espera a que se vea la foto de ESTA avería (al avanzar se reusa
+    // la pantalla): no se publica algo que no se revisó.
+    const [photoReadyFor, setPhotoReadyFor] = useState<number | null>(null);
+    const onPhotoAspect = useCallback((r: number) => { setAspect(r); setPhotoReadyFor(hazard.id); }, [hazard.id]);
     // Tapar a mano: cada toque agrega un cuadrado (20 % del ancho) centrado ahí.
     const addBox = (e: GestureResponderEvent) => {
         if (!boxes) return;
@@ -402,7 +406,7 @@ function Review({ hazard, position, flaggedTab, bottom, onBack, onDone, onUnauth
                     onClose={() => setCategoryOpen(false)}
                 />
                 <Pressable onPress={addBox} disabled={!boxes} style={[styles.reviewFrame, { aspectRatio: aspect }]} onLayout={e => setPhotoSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-                    <ModPhoto id={hazard.id} variant={boxes ? 'original' : variant} bust={bust} style={styles.reviewPhoto} onAspect={setAspect} />
+                    <ModPhoto id={hazard.id} variant={boxes ? 'original' : variant} bust={bust} style={styles.reviewPhoto} onAspect={onPhotoAspect} />
                     {boxes?.map((b, i) => (
                         <View key={i} pointerEvents="none" style={[styles.box, { left: b[0] * photoSize.w, top: b[1] * photoSize.h, width: b[2] * photoSize.w, height: b[3] * photoSize.h }]} />
                     ))}
@@ -449,7 +453,7 @@ function Review({ hazard, position, flaggedTab, bottom, onBack, onDone, onUnauth
                         <ActionBtn label="Rechazar" danger onPress={() => setRejectOpen(true)} disabled={busy} />
                         {/* Mientras se tapan zonas, los cuadrados solo existen acá: primero
                             «Guardar» (o «Cancelar»), después publicar. */}
-                        <ActionBtn label="Publicar" primary wide onPress={() => run(() => publishHazard(hazard.id), true)} disabled={busy || boxes !== null} />
+                        <ActionBtn label="Publicar" primary wide onPress={() => run(() => publishHazard(hazard.id), true)} disabled={busy || boxes !== null || photoReadyFor !== hazard.id} />
                     </>
                 ) : (
                     <ActionBtn label="Quitar avería" danger onPress={() => run(() => resolveFlags(hazard.id, 'remove'), true)} disabled={busy} />
