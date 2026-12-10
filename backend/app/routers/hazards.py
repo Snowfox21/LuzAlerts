@@ -174,6 +174,9 @@ async def mark_seen(request: Request, hazard_id: int, body: DeviceBody, db: Asyn
 async def flag_hazard(request: Request, hazard_id: int, body: FlagBody, db: AsyncSession = Depends(get_db)):
     """Denunciar la foto. Con HAZARD_FLAG_HIDE_THRESHOLD denuncias abiertas se oculta."""
     h = await _visible(db, hazard_id)
+    # Bloqueo de la fila: con denuncias simultáneas cada transacción cuenta
+    # después de que la anterior confirmó, y el umbral no se saltea.
+    await db.execute(select(HazardReport.id).where(HazardReport.id == h.id).with_for_update())
     already = (await db.execute(select(HazardFlag.id).where(
         HazardFlag.hazard_id == h.id, HazardFlag.device_id == body.device_id, HazardFlag.resolved_at.is_(None)
     ))).first()
@@ -192,4 +195,6 @@ async def hazard_photo(hazard_id: int, db: AsyncSession = Depends(get_db)):
     """Foto pública (tapada) de una avería visible."""
     h = await _visible(db, hazard_id)
     return FileResponse(media_path(h.photo_public), media_type="image/jpeg",
-                        headers={"Cache-Control": "public, max-age=3600"})
+                        # La moderación puede tapar más zonas u ocultar la foto con
+                        # la misma URL: el navegador revalida siempre (ETag → 304).
+                        headers={"Cache-Control": "no-cache"})

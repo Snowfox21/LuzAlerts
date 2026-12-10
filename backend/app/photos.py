@@ -22,6 +22,17 @@ def media_path(rel: str) -> str:
     return os.path.join(settings.MEDIA_DIR, rel)
 
 
+def remove_media(*rels: str | None) -> None:
+    """Borra archivos de fotos; si alguno ya no está, sigue con los demás."""
+    for rel in rels:
+        if not rel:
+            continue
+        try:
+            os.remove(media_path(rel))
+        except FileNotFoundError:
+            pass
+
+
 def _detect_boxes(img: Image.Image) -> list[tuple[int, int, int, int]]:
     """Caras y patentes en píxeles (x, y, w, h). Sin OpenCV, lista vacía."""
     try:

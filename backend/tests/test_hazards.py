@@ -112,6 +112,7 @@ async def test_pending_is_not_public_until_published(client, db, pushes):
     assert got["category_label"] == "Cable caído" and got["barrio"] == "Villa Morra"
     photo = await client.get(f"/media/hazards/{hid}.jpg")
     assert photo.status_code == 200 and photo.headers["content-type"] == "image/jpeg"
+    assert photo.headers["cache-control"] == "no-cache"
 
 
 @pytest.mark.asyncio
@@ -264,3 +265,18 @@ async def test_feedback_limits_and_retry(client, db, monkeypatch):
     from app.support_mail import retry_unsent_feedback
     assert await retry_unsent_feedback(db) >= settings.FEEDBACK_MAX_PER_DAY
     assert (await db.execute(select(FeedbackMessage).where(FeedbackMessage.sent_at.is_(None)))).first() is None
+
+
+@pytest.mark.asyncio
+async def test_delete_my_data_removes_hazard_photos(client, db):
+    import os
+    dev = await _user(client, "borrar")
+    hid = (await _create(client, dev)).json()["id"]
+    h = await db.get(HazardReport, hid)
+    files = [f"{settings.MEDIA_DIR}/{rel}" for rel in (h.photo_original, h.photo_public)]
+    assert all(os.path.exists(f) for f in files)
+    db.expunge_all()
+
+    assert (await client.delete(f"/users/{dev}/data")).status_code == 204
+    assert await db.get(HazardReport, hid) is None
+    assert not any(os.path.exists(f) for f in files)
