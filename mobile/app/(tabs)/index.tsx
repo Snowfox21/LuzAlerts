@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, PixelRatio, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import MapView, { MapMarker, Marker, MapPressEvent, Region } from '../../src/maps';
-import { useGlobalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useGlobalSearchParams, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
@@ -15,7 +15,7 @@ import { darkMapStyle } from '../../src/theme/mapStyle';
 import { getHomeZone, isWithinParaguay } from '../../src/utils/homeZone';
 import { shareOutage } from '../../src/share/outageShare';
 import { WhatsAppButton } from '../../src/share/WhatsAppButton';
-import { NearbySummary, countNearby } from '../../src/map/NearbySummary';
+import { NearbyCounts, NearbySummary, countHazardsNearby, fetchNearbyCounts } from '../../src/map/NearbySummary';
 import { useShowResolved } from '../../src/utils/showResolved';
 import { reverseGeocode } from '../../src/utils/reverseGeocode';
 import { fetchHazards, Hazard, HAZARD_COLOR } from '../../src/hazards/api';
@@ -103,6 +103,9 @@ export default function MapScreen() {
     // Punto para el resumen «Cerca tuyo»: GPS dentro de Paraguay o, si no,
     // "Mi zona". Sin ninguno de los dos el resumen no se muestra.
     const [userPoint, setUserPoint] = useState<{ latitude: number; longitude: number } | null>(null);
+    // El punto del resumen sale del GPS o, fuera de Paraguay / sin permiso, de «Mi zona».
+    const pointFromHomeRef = useRef(false);
+    const [dataTick, setDataTick] = useState(0);
     const [placeLabel, setPlaceLabel] = useState<string | null>(null);
     const [topBarHeight, setTopBarHeight] = useState(0);
 
@@ -165,6 +168,7 @@ export default function MapScreen() {
             } catch (err) {
                 console.warn('Error fetching hazards:', err);
             }
+            setDataTick(t => t + 1);
         } catch (error) {
             console.error('General error fetching data for map:', error);
         } finally {
@@ -191,6 +195,7 @@ export default function MapScreen() {
                 // GPS отвечает асинхронно и может опоздать к фокусу из пуша.
                 if (explicitFocusRef.current) return;
                 if (pos && isWithinParaguay(pos.coords.latitude, pos.coords.longitude)) {
+                    pointFromHomeRef.current = false;
                     setUserPoint({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
                     saveRegion({
                         latitude: pos.coords.latitude,
@@ -202,7 +207,10 @@ export default function MapScreen() {
                 }
             } catch {}
             const home = await getHomeZone();
-            if (home) setUserPoint({ latitude: home.latitude, longitude: home.longitude });
+            if (home) {
+                pointFromHomeRef.current = true;
+                setUserPoint({ latitude: home.latitude, longitude: home.longitude });
+            }
             const region = await homeRegion();
             if (explicitFocusRef.current) return;
             saveRegion(region);
@@ -228,10 +236,32 @@ export default function MapScreen() {
         () => (showResolved ? outages : outages.filter(o => o.status !== OutageStatus.RESOLVED)),
         [outages, showResolved],
     );
+    const [areaCounts, setAreaCounts] = useState<NearbyCounts | null>(null);
+    useEffect(() => {
+        if (!userPoint) return;
+        let alive = true;
+        fetchNearbyCounts(userPoint.latitude, userPoint.longitude)
+            .then(c => { if (alive) setAreaCounts(c); })
+            .catch(() => {});
+        return () => { alive = false; };
+    }, [userPoint?.latitude, userPoint?.longitude, dataTick]);
     const nearbyCounts = useMemo(
-        () => (userPoint ? countNearby(outages, userPoint.latitude, userPoint.longitude, hazards) : null),
-        [outages, hazards, userPoint],
+        () => (areaCounts && userPoint
+            ? { ...areaCounts, averias: countHazardsNearby(userPoint.latitude, userPoint.longitude, hazards) }
+            : null),
+        [areaCounts, hazards, userPoint],
     );
+
+    // Al volver de Ajustes con otra «Mi zona», el resumen la sigue (las pestañas
+    // no se desmontan, así que el efecto inicial no vuelve a correr).
+    useFocusEffect(useCallback(() => {
+        if (!pointFromHomeRef.current) return;
+        getHomeZone().then(home => {
+            if (!home || !pointFromHomeRef.current) return;
+            setUserPoint(p => (p && p.latitude === home.latitude && p.longitude === home.longitude
+                ? p : { latitude: home.latitude, longitude: home.longitude }));
+        }).catch(() => {});
+    }, []));
 
     // Etiqueta del resumen: barrio (o ciudad) del punto, del geocodificador.
     useEffect(() => {
@@ -321,11 +351,17 @@ export default function MapScreen() {
         const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
         if (!isWithinParaguay(pos.coords.latitude, pos.coords.longitude)) {
             const home = await homeRegion();
+            const zone = await getHomeZone();
+            if (zone) {
+                pointFromHomeRef.current = true;
+                setUserPoint({ latitude: zone.latitude, longitude: zone.longitude });
+            }
             saveRegion(home);
             mapRef.current?.animateToRegion(home, 650);
             Alert.alert('Estás fuera de Paraguay', 'LuzAlerts muestra cortes solo en Paraguay, así que te llevamos a tu zona. Podés cambiarla en Ajustes.');
             return;
         }
+        pointFromHomeRef.current = false;
         setUserPoint({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
         const region = {
             latitude: pos.coords.latitude,

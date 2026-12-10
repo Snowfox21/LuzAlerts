@@ -62,6 +62,12 @@ los lados (en horizontal, 360 px a la izquierda).
   Los resueltos no cuentan, estén visibles o no.
 - **Por qué por radio:** la ANDE no siempre manda el barrio, o lo escribe distinto que
   el geocodificador; contar por nombre daría números falsos.
+- **De dónde salen los números:** de pedidos al backend con el mismo radio
+  (`/outages/?lat&lon&radius_m=2000`, `/reports/?latitude&longitude&radius_m=2000`), no de
+  las listas del mapa, que traen solo las 200 filas más nuevas de todo el país. Se
+  recuentan con cada actualización del mapa.
+- **Punto sin GPS:** si el punto es «Mi zona», al volver al mapa se relee, así un cambio en
+  Ajustes se ve enseguida.
 - **Punto:** el GPS si el teléfono está en Paraguay; si no, «Mi zona» de Ajustes. Sin
   ninguno de los dos, la tarjeta no aparece. «Centrar en mí» actualiza el punto.
 - **Etiqueta:** `CERCA TUYO` (11 px, 600, `--text-muted`) + barrio y ciudad del
