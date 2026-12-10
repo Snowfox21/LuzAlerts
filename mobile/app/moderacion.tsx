@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator, Alert, GestureResponderEvent, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl,
     ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
@@ -139,13 +139,17 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
     const [refreshing, setRefreshing] = useState(false);
     const [openId, setOpenId] = useState<number | null>(null);
 
+    const loadGenRef = useRef(0);
     const load = useCallback(async () => {
+        // Si cambia la pestaña mientras carga, la respuesta vieja no pisa la nueva.
+        const gen = ++loadGenRef.current;
         try {
             const [list, pending, flagged] = await Promise.all([
                 fetchQueue(tab),
                 tab === 'pending' ? Promise.resolve(null) : fetchQueue('pending'),
                 tab === 'flagged' ? Promise.resolve(null) : fetchQueue('flagged'),
             ]);
+            if (gen !== loadGenRef.current) return;
             setItems(list);
             setCounts(c => ({
                 ...c,
@@ -415,7 +419,7 @@ function Review({ hazard, position, flaggedTab, bottom, onBack, onDone, onUnauth
                     onChoose={id => run(() => editHazard(hazard.id, { category: id as (typeof CATEGORIES)[number]['id'] }), false)}
                     onClose={() => setCategoryOpen(false)}
                 />
-                <Pressable onPress={addBox} disabled={!boxes} style={[styles.reviewFrame, { aspectRatio: aspect }]} onLayout={e => setPhotoSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+                <Pressable onPress={addBox} disabled={!boxes || busy} style={[styles.reviewFrame, { aspectRatio: aspect }]} onLayout={e => setPhotoSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
                     <ModPhoto id={hazard.id} variant={boxes ? 'original' : variant} bust={bust} style={styles.reviewPhoto} onAspect={onPhotoAspect} />
                     {boxes?.map((b, i) => (
                         <View key={i} pointerEvents="none" style={[styles.box, { left: b[0] * photoSize.w, top: b[1] * photoSize.h, width: b[2] * photoSize.w, height: b[3] * photoSize.h }]} />
@@ -425,7 +429,7 @@ function Review({ hazard, position, flaggedTab, bottom, onBack, onDone, onUnauth
                     <View style={styles.toolRow}>
                         <Text style={styles.toolHint}>Tocá la foto donde hay que tapar ({boxes.length})</Text>
                         <SmallBtn label="Cancelar" onPress={() => setBoxes(null)} />
-                        <SmallBtn label="Guardar" strong onPress={async () => {
+                        <SmallBtn label="Guardar" strong disabled={busy} onPress={async () => {
                             // Los cuadrados se descartan recién cuando se guardaron: si falla, quedan para reintentar.
                             const b = boxes;
                             if (await run(() => editHazard(hazard.id, { blur_boxes: [...(hazard.blur_boxes ?? []), ...b] }), false)) setBoxes(null);
@@ -496,9 +500,9 @@ function Review({ hazard, position, flaggedTab, bottom, onBack, onDone, onUnauth
     );
 }
 
-function SmallBtn({ label, onPress, strong }: { label: string; onPress: () => void; strong?: boolean }) {
+function SmallBtn({ label, onPress, strong, disabled }: { label: string; onPress: () => void; strong?: boolean; disabled?: boolean }) {
     return (
-        <TouchableOpacity style={[styles.small, strong && { borderColor: DS.amber }]} onPress={onPress}>
+        <TouchableOpacity style={[styles.small, strong && { borderColor: DS.amber }, disabled && { opacity: 0.5 }]} onPress={onPress} disabled={disabled}>
             <Text style={[styles.smallText, strong && { color: DS.amber, fontWeight: '700' }]}>{label}</Text>
         </TouchableOpacity>
     );
