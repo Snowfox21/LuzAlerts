@@ -50,6 +50,9 @@ def test_restored_places():
     # Sin decir qué servicio, no alcanza (podría ser el agua).
     assert restored_places("En Luque ya se restableció el 95 % del servicio.") == ([], [])
     assert restored_places("Aún no se restableció la energía en Recoleta.") == ([], [])
+    assert restored_places("ANDE no restablece la totalidad del servicio en Luque.") == ([], [])
+    assert restored_places("ANDE aún no repone el 100 % del servicio en Luque.") == ([], [])
+    assert restored_places("Sajonia todavía no tiene luz.") == ([], [])
     assert restored_places("ANDE repone el 60 % en Asunción.") == ([], [])
     # Otro servicio y reposición parcial no son «volvió la luz».
     assert restored_places("ESSAP restableció la totalidad del servicio de agua potable en Luque.") == ([], [])

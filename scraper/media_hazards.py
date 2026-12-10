@@ -97,7 +97,13 @@ _RESTORED_RE = re.compile(
     r"recuper[óo]|recuperaron)\b",
     re.IGNORECASE,
 )
-_NEGATED_RE = re.compile(r"\b(no|aún\s+no|aun\s+no|todavía\s+no|todavia\s+no|sin)\s+(se\s+)?(restableci|repus|normaliz|volvi|recuper)", re.IGNORECASE)
+_NEGATED_RE = re.compile(
+    r"\b(no|aún\s+no|aun\s+no|todavía\s+no|todavia\s+no|sin|nunca)\s+(se\s+)?(lograron?\s+)?"
+    r"(restablec|repus|repon|normaliz|volv|recuper|tienen?\s+(luz|energ)|hay\s+(luz|energ)|cuentan?\s+con)",
+    re.IGNORECASE,
+)
+# Cualquier verbo de reposición con un «no» justo antes (≤ 2 palabras) cuenta como negado.
+_NEG_BEFORE_RE = re.compile(r"\b(no|sin|nunca)\b(?:\s+\S+){0,2}\s*$", re.IGNORECASE)
 # Lo que viene después de estas palabras ya no es «volvió»: «…pero Barrio Obrero sigue sin luz».
 _CONTRAST_RE = re.compile(r"\b(pero|aunque|mientras|sin\s+embargo|siguen?|todavía|todavia|aún|aun|resta|restan|falta|faltan)\b", re.IGNORECASE)
 _FULL_RE = re.compile(r"\b(9\d|100)\s?%|\btotalidad\b|\bnormaliz|\bcompletamente\b|\btodo el servicio\b|\bcasi todos?\b", re.IGNORECASE)
@@ -140,6 +146,8 @@ def restored_places(text: str) -> tuple[list[str], list[str]]:
     for sentence in _sentences(text):
         m = _RESTORED_RE.search(sentence)
         if not m or _NEGATED_RE.search(sentence):
+            continue
+        if any(_NEG_BEFORE_RE.search(sentence[max(0, x.start() - 30):x.start()]) for x in _RESTORED_RE.finditer(sentence)):
             continue
         # La frase tiene que hablar de la luz (o la nota, si la frase no nombra otro servicio).
         if not _POWER_CTX_RE.search(sentence) and (_OTHER_SERVICE_RE.search(sentence) or not _POWER_CTX_RE.search(text)):

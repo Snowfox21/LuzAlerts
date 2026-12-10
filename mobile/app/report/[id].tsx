@@ -8,7 +8,7 @@ import apiClient from '../../src/api/client';
 import { confirmAndResolveReport, corroborateReport, getCorroborateErrorCopy, resolveReportHandlingErrors } from '../../src/api/reports';
 import { ReminderBanner, ReminderClosedNotice } from '../../src/report/ReminderBanner';
 import { stillReport } from '../../src/temporal/api';
-import { dismissReminder, isReminderDismissed } from '../../src/utils/reminderDismissed';
+import { isReminderDismissed } from '../../src/utils/reminderDismissed';
 import { ShareBlock } from '../../src/share/ShareBlock';
 import { AndeComplaintCard } from '../../src/ande/AndeComplaintCard';
 import { ClaimReport } from '../../src/ande/claimMessage';
@@ -203,16 +203,20 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
         });
     };
 
+    const [stilling, setStilling] = useState(false);
     const handleReminderNo = async () => {
-        if (!report) return;
+        if (!report || stilling) return;
         const reportId = report.id;
-        setReminderDismissed(true);
+        setStilling(true);
         try {
-            // «Sigo sin luz» renueva las 12 h en el servidor.
+            // «Sigo sin luz» renueva las 12 h en el servidor. El aviso se va recién
+            // cuando el servidor lo aceptó: si falla, queda para reintentar.
             const r = await stillReport(reportId);
             setReport(prev => (prev?.id === reportId ? { ...prev, last_confirmed_at: r.last_confirmed_at } : prev));
         } catch {
-            dismissReminder(reportId);
+            Alert.alert('No se pudo', 'Revisá la conexión y probá de nuevo.');
+        } finally {
+            setStilling(false);
         }
     };
 
@@ -415,7 +419,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
 
             <View style={styles.cards}>
                 {showReminder ? (
-                    <ReminderBanner onYes={handleReminderYes} onNo={handleReminderNo} busy={resolving} hours={reminderHours} hoursLeft={reminderLeft} hayLuz={report.kind === 'hay_luz'} />
+                    <ReminderBanner onYes={handleReminderYes} onNo={handleReminderNo} busy={resolving || stilling} hours={reminderHours} hoursLeft={reminderLeft} hayLuz={report.kind === 'hay_luz'} />
                 ) : null}
                 {reminder === 'closed' ? <ReminderClosedNotice /> : null}
 
