@@ -178,3 +178,20 @@ async def test_mixed_article_keeps_outage_and_reoutage_after_restore(client):
     assert stats["created"] == 1
     live = [z for z in await _media("zone") if z.status == HazardStatus.published and z.city == "Luque"]
     assert len(live) == 1
+
+
+async def test_restoration_respects_order(client):
+    # Corte en Luque a las -3 h; reposición vieja (-5 h) llega después: no lo pisa.
+    await save_media_hazards([STORM], geocode=fake_geocode, now=NOW)
+    old_back = _item("En Luque la ANDE ya restableció el 95 % del servicio", outlet="ADN", hours_ago=5)
+    stats = await save_media_hazards([old_back], geocode=fake_geocode, now=NOW)
+    assert stats["created"] == 0
+    assert [z.status for z in await _media("zone") if z.city == "Luque"] == [HazardStatus.published]
+
+    # Repuesto (-1 h), cortado otra vez (-0,5 h) y repuesto de nuevo (ahora): la roja nueva se quita.
+    await save_media_hazards([LUQUE_BACK], geocode=fake_geocode, now=NOW)
+    cut = _item("Otro temporal deja sin luz a miles de usuarios de la ANDE en Luque", outlet="Unicanal", hours_ago=0.5)
+    await save_media_hazards([cut], geocode=fake_geocode, now=NOW)
+    back2 = _item("En Luque la ANDE normalizó el servicio otra vez", outlet="IP", hours_ago=0)
+    await save_media_hazards([back2], geocode=fake_geocode, now=NOW)
+    assert [z for z in await _media("zone") if z.city == "Luque" and z.status == HazardStatus.published] == []

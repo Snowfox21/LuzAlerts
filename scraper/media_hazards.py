@@ -313,7 +313,10 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
 
     now = now or datetime.utcnow()
     stats = {"candidates": 0, "created": 0, "refreshed": 0, "skipped": 0}
-    cands = candidates_from_items(items, now=now, max_age_hours=settings.HAZARD_MEDIA_HOURS)
+    # En orden de publicación: cortes y reposiciones de una ciudad se aplican en el
+    # orden en que pasaron, no en el que llegaron los medios.
+    cands = sorted(candidates_from_items(items, now=now, max_age_hours=settings.HAZARD_MEDIA_HOURS),
+                   key=lambda c: c["published"])
     stats["candidates"] = len(cands)
     if not cands:
         return stats
@@ -394,6 +397,29 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                 ):
                     stats["skipped"] += 1
                     continue
+                when = lambda h: h.refreshed_at or h.published_at  # noqa: E731
+                if c["kind"] == "power" and not c.get("barrio"):
+                    # Volvió casi toda la ciudad. Solo pisa zonas rojas más viejas que la
+                    # nota: si hay una posterior, la nota de reposición ya quedó vieja.
+                    reds = (await session.execute(select(HazardReport).where(
+                        HazardReport.source == "media", HazardReport.kind == "zone",
+                        HazardReport.city == c["city"], HazardReport.status == HazardStatus.published,
+                    ))).scalars().all()
+                    if any(when(r) > c["published"] for r in reds):
+                        stats["skipped"] += 1
+                        continue
+                    for red in reds:
+                        red.status, red.reviewed_at, red.reviewed_by = HazardStatus.removed, now, AUTO_RESTORED
+                elif c["kind"] == "zone":
+                    # Una nota de corte más vieja que la última reposición de esa ciudad no
+                    # vuelve a pintar de rojo.
+                    greens = (await session.execute(select(HazardReport).where(
+                        visible_hazard_clause(now), HazardReport.kind == "power",
+                        HazardReport.barrio.is_(None), HazardReport.city == c["city"],
+                    ))).scalars().all()
+                    if any(when(g) > c["published"] for g in greens):
+                        stats["skipped"] += 1
+                        continue
                 if existing is not None:
                     if existing.source != "media":
                         stats["skipped"] += 1  # ya la marcó un vecino con foto
@@ -407,14 +433,6 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                     stats["refreshed"] += 1
                     continue
 
-                if c["kind"] == "power" and not c.get("barrio"):
-                    # Volvió casi toda la ciudad: la zona roja de esa ciudad se quita.
-                    reds = (await session.execute(select(HazardReport).where(
-                        HazardReport.source == "media", HazardReport.kind == "zone",
-                        HazardReport.city == c["city"], HazardReport.status == HazardStatus.published,
-                    ))).scalars().all()
-                    for red in reds:
-                        red.status, red.reviewed_at, red.reviewed_by = HazardStatus.removed, now, AUTO_RESTORED
                 session.add(HazardReport(
                     source="media", kind=c["kind"], radius_m=radius, sources=[c["source"]],
                     category=HazardCategory(c["category"]), status=HazardStatus.published,

@@ -37,6 +37,9 @@ No hay interruptor manual: cuando dejan de salir notas del temporal, se apaga so
 - En una nota mixta («normalizó en Luque, pero San Lorenzo sigue sin luz»), lo que sigue mal
   también marca su zona roja.
 - Una zona roja quitada porque volvió la luz no impide marcarla de nuevo si se vuelve a cortar.
+- Cortes y reposiciones de una ciudad se aplican por fecha de publicación: una nota de
+  reposición más vieja que la última zona roja no la quita, y una de corte más vieja que la
+  última reposición no vuelve a pintar de rojo.
 - Fuera de Asunción solo se marca la ciudad entera.
 - Fuera de un temporal no se crea nada verde de los medios.
 
