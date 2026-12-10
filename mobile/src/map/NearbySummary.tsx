@@ -1,0 +1,97 @@
+import React from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ChevronRight, MapPin, Zap } from 'lucide-react-native';
+import { Outage, OutageSource, OutageStatus } from '../api/types';
+import { CHROME_MAX_FONT_SCALE, DS } from '../components/DesignSystem';
+import { distanceMeters } from '../utils/geo';
+
+/**
+ * Resumen «Cerca tuyo» arriba del mapa: cuántos cortes activos, programados y
+ * reportes de vecinos abiertos hay a menos de NEARBY_RADIUS_M de tu ubicación.
+ * Se cuenta por radio (la ANDE no siempre manda el barrio, o lo escribe
+ * distinto); el nombre del barrio o la ciudad es solo la etiqueta.
+ * Especificación: docs/design/filtro-y-resumen-mapa.md.
+ */
+export const NEARBY_RADIUS_M = 2000;
+
+export interface NearbyCounts {
+    active: number;
+    planned: number;
+    reports: number;
+}
+
+export function countNearby(outages: Outage[], latitude: number, longitude: number): NearbyCounts {
+    const counts: NearbyCounts = { active: 0, planned: 0, reports: 0 };
+    for (const o of outages) {
+        if (o.latitude == null || o.longitude == null) continue;
+        if (distanceMeters(latitude, longitude, o.latitude, o.longitude) > NEARBY_RADIUS_M) continue;
+        if (o.source === OutageSource.CROWDSOURCE) counts.reports += 1;
+        else if (o.status === OutageStatus.ACTIVE) counts.active += 1;
+        else if (o.status === OutageStatus.PLANNED) counts.planned += 1;
+    }
+    return counts;
+}
+
+function Pill({ n, one, many, color, bg }: { n: number; one: string; many: string; color: string; bg: string }) {
+    return (
+        <View style={[styles.pill, { backgroundColor: bg }]}>
+            <View style={[styles.pillDot, { backgroundColor: color }]} />
+            <Text style={[styles.pillText, { color }]} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
+                {n} {n === 1 ? one : many}
+            </Text>
+        </View>
+    );
+}
+
+export function NearbySummary({ place, counts, onPress, style }: {
+    place: string | null;
+    counts: NearbyCounts;
+    onPress: () => void;
+    style?: object;
+}) {
+    const total = counts.active + counts.planned + counts.reports;
+    return (
+        <TouchableOpacity activeOpacity={0.85} onPress={onPress} style={[styles.card, style]} accessibilityRole="button"
+            accessibilityLabel={`Cerca tuyo${place ? `, ${place}` : ''}: ${counts.active} activos, ${counts.planned} programados, ${counts.reports} reportes`}>
+            <View style={styles.header}>
+                <MapPin size={14} color={DS.amber} />
+                <Text style={styles.kicker} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>CERCA TUYO</Text>
+                <Text style={styles.place} numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{place ?? ''}</Text>
+                <ChevronRight size={14} color={DS.textMuted} />
+            </View>
+            {total === 0 ? (
+                <View style={styles.emptyRow}>
+                    <Zap size={14} color={DS.greenLight} />
+                    <Text style={styles.emptyText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Sin cortes ni reportes ahora</Text>
+                </View>
+            ) : (
+                <View style={styles.pills}>
+                    <Pill n={counts.active} one="activo" many="activos" color={DS.redLight} bg="rgba(239,68,68,0.14)" />
+                    <Pill n={counts.planned} one="programado" many="programados" color={DS.amber} bg="rgba(251,191,36,0.14)" />
+                    <Pill n={counts.reports} one="reporte" many="reportes" color={DS.violetLight} bg="rgba(168,85,247,0.14)" />
+                </View>
+            )}
+        </TouchableOpacity>
+    );
+}
+
+const styles = StyleSheet.create({
+    card: {
+        backgroundColor: 'rgba(15,23,42,0.92)',
+        borderWidth: 1,
+        borderColor: DS.border,
+        borderRadius: 14,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        gap: 8,
+    },
+    header: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    kicker: { color: DS.textMuted, fontSize: 11, fontWeight: '600', letterSpacing: 0.4 },
+    place: { flex: 1, color: DS.text, fontSize: 13, fontWeight: '700' },
+    pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    pill: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 9, borderRadius: 13 },
+    pillDot: { width: 7, height: 7, borderRadius: 4 },
+    pillText: { fontSize: 12, fontWeight: '700' },
+    emptyRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    emptyText: { color: DS.greenLight, fontSize: 13, fontWeight: '600' },
+});

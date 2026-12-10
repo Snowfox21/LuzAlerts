@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, PixelRatio, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import MapView, { MapMarker, Marker, MapPressEvent, Region } from '../../src/maps';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
@@ -6,7 +6,7 @@ import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
-import { AlertTriangle, LocateFixed, Settings, Zap } from 'lucide-react-native';
+import { AlertTriangle, Eye, EyeOff, LocateFixed, Settings, Zap } from 'lucide-react-native';
 import { Outage, OutageSource, OutageStatus } from '../../src/api/types';
 import apiClient from '../../src/api/client';
 import { OutageCard } from '../../src/components/OutageCard';
@@ -15,6 +15,9 @@ import { darkMapStyle } from '../../src/theme/mapStyle';
 import { getHomeZone, isWithinParaguay } from '../../src/utils/homeZone';
 import { shareOutage } from '../../src/share/outageShare';
 import { WhatsAppButton } from '../../src/share/WhatsAppButton';
+import { NearbySummary, countNearby } from '../../src/map/NearbySummary';
+import { useShowResolved } from '../../src/utils/showResolved';
+import { reverseGeocode } from '../../src/utils/reverseGeocode';
 
 // react-native-maps на новой архитектуре не сообщает нативной стороне размер вьюхи маркера
 // (MapMarkerManager.updateExtraData вызывается только из шэдоу-ноды старой архитектуры),
@@ -72,6 +75,13 @@ export default function MapScreen() {
     const restoringRegionRef = useRef(true);
     const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const markerRefs = useRef(new Map<number, MapMarker>());
+    // Resueltos ocultos por defecto; «Resuelto» de la leyenda los muestra.
+    const [showResolved, setShowResolved] = useShowResolved();
+    // Punto para el resumen «Cerca tuyo»: GPS dentro de Paraguay o, si no,
+    // "Mi zona". Sin ninguno de los dos el resumen no se muestra.
+    const [userPoint, setUserPoint] = useState<{ latitude: number; longitude: number } | null>(null);
+    const [placeLabel, setPlaceLabel] = useState<string | null>(null);
+    const [topBarHeight, setTopBarHeight] = useState(0);
 
     const stopRestoreGuard = useCallback(() => {
         if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
@@ -149,6 +159,7 @@ export default function MapScreen() {
                 // GPS отвечает асинхронно и может опоздать к фокусу из пуша.
                 if (explicitFocusRef.current) return;
                 if (pos && isWithinParaguay(pos.coords.latitude, pos.coords.longitude)) {
+                    setUserPoint({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
                     saveRegion({
                         latitude: pos.coords.latitude,
                         longitude: pos.coords.longitude,
@@ -158,6 +169,8 @@ export default function MapScreen() {
                     return;
                 }
             } catch {}
+            const home = await getHomeZone();
+            if (home) setUserPoint({ latitude: home.latitude, longitude: home.longitude });
             const region = await homeRegion();
             if (explicitFocusRef.current) return;
             saveRegion(region);
@@ -178,6 +191,34 @@ export default function MapScreen() {
     }, []);
 
     const selectedId = selectedOutage?.id ?? null;
+
+    const visibleOutages = useMemo(
+        () => (showResolved ? outages : outages.filter(o => o.status !== OutageStatus.RESOLVED)),
+        [outages, showResolved],
+    );
+    const nearbyCounts = useMemo(
+        () => (userPoint ? countNearby(outages, userPoint.latitude, userPoint.longitude) : null),
+        [outages, userPoint],
+    );
+
+    // Etiqueta del resumen: barrio (o ciudad) del punto, del geocodificador.
+    useEffect(() => {
+        if (!userPoint) return;
+        let alive = true;
+        reverseGeocode(userPoint.latitude, userPoint.longitude)
+            .then(place => {
+                if (!alive) return;
+                const parts = [place?.district, place?.city].filter((p): p is string => Boolean(p));
+                setPlaceLabel(parts.length ? [...new Set(parts)].join(', ') : null);
+            })
+            .catch(() => { if (alive) setPlaceLabel(null); });
+        return () => { alive = false; };
+    }, [userPoint?.latitude, userPoint?.longitude]);
+
+    // Si se ocultan los resueltos con uno abierto en la tarjeta, se cierra.
+    useEffect(() => {
+        if (!showResolved && selectedOutage?.status === OutageStatus.RESOLVED) setSelectedOutage(null);
+    }, [showResolved, selectedOutage]);
 
     useEffect(() => {
         // После двух кадров SVG уже нарисован. Явно переснимаем битмап и закрываем
@@ -202,7 +243,7 @@ export default function MapScreen() {
             if (secondFrame) cancelAnimationFrame(secondFrame);
             if (captureTimer) clearTimeout(captureTimer);
         };
-    }, [outages, isFocused, mapEpoch, selectedId]);
+    }, [visibleOutages, isFocused, mapEpoch, selectedId]);
 
     // центрируем только когда карта реально смонтирована и готова, иначе анимация уходит в никуда
     const applyFocus = useCallback(() => {
@@ -253,6 +294,7 @@ export default function MapScreen() {
             Alert.alert('Estás fuera de Paraguay', 'LuzAlerts muestra cortes solo en Paraguay, así que te llevamos a tu zona. Podés cambiarla en Ajustes.');
             return;
         }
+        setUserPoint({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
         const region = {
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
@@ -314,7 +356,7 @@ export default function MapScreen() {
                 pitchEnabled
                 rotateEnabled
             >
-                {outages.map(outage => {
+                {visibleOutages.map(outage => {
                     const meta = statusMeta(outage.status, outage.source);
                     const selected = selectedOutage?.id === outage.id;
                     return (
@@ -355,7 +397,7 @@ export default function MapScreen() {
                 })}
             </MapView>
 
-            <View style={[styles.topBar, { paddingTop: top + 4 }]}>
+            <View style={[styles.topBar, { paddingTop: top + 4 }]} onLayout={e => setTopBarHeight(e.nativeEvent.layout.height)}>
                 <View style={styles.brand}>
                     <Zap size={22} color={DS.amber} fill={DS.amber} />
                     <Text style={styles.brandText}>LuzAlerts</Text>
@@ -365,18 +407,42 @@ export default function MapScreen() {
                 </IconButton>
             </View>
 
+            {nearbyCounts && topBarHeight > 0 && (
+                <NearbySummary
+                    place={placeLabel}
+                    counts={nearbyCounts}
+                    onPress={() => router.push('/(tabs)/list')}
+                    style={[styles.nearby, { top: topBarHeight + 8 }, sideSheet && styles.nearbyLandscape]}
+                />
+            )}
+
             <View style={[styles.legend, { bottom: tabBarHeight + 20 }]}>
-                {[
-                    { color: DS.redLight, label: 'Activo' },
-                    { color: DS.amber, label: 'Programado' },
-                    { color: DS.greenLight, label: 'Resuelto' },
-                    { color: DS.violetLight, label: 'Vecinal' },
-                ].map(({ color, label }) => (
-                    <View key={label} style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: color }]} />
-                        <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{label}</Text>
-                    </View>
-                ))}
+                <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: DS.redLight }]} />
+                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Activo</Text>
+                </View>
+                <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: DS.amber }]} />
+                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Programado</Text>
+                </View>
+                {/* «Resuelto» es además el filtro de los resueltos */}
+                <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => setShowResolved(!showResolved)}
+                    style={[styles.legendItem, styles.legendToggle, showResolved && styles.legendToggleOn]}
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: showResolved }}
+                    accessibilityLabel="Mostrar cortes resueltos"
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                    <View style={[styles.legendDot, showResolved ? { backgroundColor: DS.greenLight } : styles.legendDotOff]} />
+                    <Text style={[styles.legendText, !showResolved && styles.legendTextOff]} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Resuelto</Text>
+                    {showResolved ? <Eye size={12} color={DS.greenLight} /> : <EyeOff size={12} color={DS.textMuted} />}
+                </TouchableOpacity>
+                <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: DS.violetLight }]} />
+                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Vecinal</Text>
+                </View>
             </View>
 
             <View
@@ -513,6 +579,34 @@ const styles = StyleSheet.create({
         color: DS.textMid,
         fontSize: 11,
         fontWeight: '600',
+    },
+    legendToggle: {
+        marginHorizontal: -6,
+        paddingHorizontal: 6,
+        paddingVertical: 3,
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: '#475569',
+    },
+    legendToggleOn: {
+        borderColor: 'rgba(74,222,128,0.45)',
+    },
+    legendDotOff: {
+        borderWidth: 1.5,
+        borderColor: DS.greenLight,
+        backgroundColor: 'transparent',
+    },
+    legendTextOff: {
+        color: DS.textMuted,
+    },
+    nearby: {
+        position: 'absolute',
+        left: 12,
+        right: 12,
+    },
+    nearbyLandscape: {
+        right: undefined,
+        width: 360,
     },
     fabs: {
         position: 'absolute',
