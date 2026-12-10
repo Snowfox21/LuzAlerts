@@ -44,6 +44,10 @@ contexto («3 reportes «sin luz» a 300 m»). **Las más viejas primero.**
 
 - Título «N de M», chip `AVERÍA`, categoría y `Cambiar`.
 - Foto tapada; botones `Ver original`, `Tapar otra zona`, `Ver en el mapa`.
+- La foto se ve **entera**, en un marco con su misma proporción (una vertical no se recorta):
+  así lo que se toca para tapar es exactamente la zona de la foto que se guarda.
+- `Cambiar` (categoría) y «Reportar esta foto» abren una hoja con la lista de opciones
+  (no un diálogo del sistema: en Android entran 3 botones como mucho).
 - Datos: Ubicación (precisión y barrio), Foto (hora y «cámara de la app», en verde),
   Cerca (reportes «sin luz» en 300 m, verde si hay), ANDE (corte oficial cercano), Quien
   lo mandó (`#A1B2 · N publicadas, M rechazadas`).
