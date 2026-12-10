@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { BellRing } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 import { registerDevice } from '../hooks/useDeviceSetup';
-import { clearPermissionsDeferred } from '../utils/permissionsDeferred';
+import { clearDeferred } from '../utils/permissionsDeferred';
 
 /**
  * Ajustes (teléfono): solo aparece si las notificaciones no están permitidas,
@@ -40,7 +40,7 @@ export function NativePushRow() {
         if (state === 'blocked') { Linking.openSettings().catch(() => {}); return; }
         setBusy(true);
         try {
-            await clearPermissionsDeferred();
+            await clearDeferred('notifications');
             const p = await Notifications.requestPermissionsAsync();
             if (p.status === 'granted') await registerDevice();
             await refresh();

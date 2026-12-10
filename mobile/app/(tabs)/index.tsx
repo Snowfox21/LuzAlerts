@@ -24,7 +24,7 @@ import { HazardMarkerIcon } from '../../src/hazards/HazardMarker';
 import { ReportChooser } from '../../src/hazards/ReportChooser';
 import { WhatsNewSheet } from '../../src/news/WhatsNewSheet';
 import { markNewsSeen, shouldShowNews } from '../../src/news/news';
-import { arePermissionsDeferred, clearPermissionsDeferred } from '../../src/utils/permissionsDeferred';
+import { clearDeferred, isDeferred } from '../../src/utils/permissionsDeferred';
 import { distanceMeters } from '../../src/utils/geo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -205,7 +205,7 @@ export default function MapScreen() {
             try {
                 // Si en el onboarding dijo «Ahora no», acá no se pregunta: solo se usa
                 // la ubicación si ya hay permiso.
-                const { status } = (await arePermissionsDeferred())
+                const { status } = (await isDeferred('location'))
                     ? await Location.getForegroundPermissionsAsync()
                     : await Location.requestForegroundPermissionsAsync();
                 const pos = status === 'granted'
@@ -417,7 +417,7 @@ export default function MapScreen() {
     };
 
     const centerOnUser = async () => {
-        clearPermissionsDeferred();
+        clearDeferred('location');
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted') return;
         const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
