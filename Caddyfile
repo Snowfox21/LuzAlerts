@@ -36,6 +36,25 @@ luzalerts.lat {
     handle /geocode* {
         reverse_proxy backend:8000
     }
+    # Averías con foto, sus fotos públicas (tapadas), la moderación y el
+    # soporte (docs/design/averia.md, moderacion.md, soporte.md).
+    handle /hazards* {
+        request_body {
+            max_size 12MB
+        }
+        reverse_proxy backend:8000
+    }
+    handle /media/* {
+        reverse_proxy backend:8000
+    }
+    handle /moderation* {
+        reverse_proxy backend:8000
+    }
+    handle /feedback* {
+        reverse_proxy backend:8000
+    }
+    # La moderación en la compu es la misma pantalla de la PWA.
+    redir /admin /app/moderacion 302
 
     # PWA для iPhone: тот же код mobile/, собранный `expo export -p web`
     # с experiments.baseUrl=/app (см. scripts/deploy-pwa.sh).

@@ -4,7 +4,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.limiter import limiter
-from app.models import MAX_TRACKED_PLACES, OutageComment, Subscription, TrackedPlace, User, UserReport
+from app.models import (
+    MAX_TRACKED_PLACES, FeedbackMessage, HazardFlag, HazardReport, HazardSeen, OutageComment, Subscription, TrackedPlace, User,
+    UserReport,
+)
+from app.photos import remove_media
+from app.routers.feedback import _device_hash
 from app.schemas import TrackedPlaceCreate, TrackedPlaceOut, TrackedPlaceUpdate, UserCreate, UserOut
 from app.security import require_admin_key
 
@@ -92,13 +97,26 @@ async def delete_my_data(request: Request, device_id: str, db: AsyncSession = De
     устройство. Идемпотентно — неизвестный device_id тоже отвечает 204.
     """
     await db.execute(delete(OutageComment).where(OutageComment.device_id == device_id))
+    await db.execute(delete(HazardSeen).where(HazardSeen.device_id == device_id))
+    await db.execute(delete(HazardFlag).where(HazardFlag.device_id == device_id))
+    # Lo que mandó a soporte (texto, correo, datos técnicos), aunque no tenga usuario.
+    await db.execute(delete(FeedbackMessage).where(FeedbackMessage.device_hash == _device_hash(device_id)))
     user = (await db.execute(select(User).where(User.device_id == device_id))).scalar_one_or_none()
+    photos: list[tuple[str, str]] = []
     if user is not None:
+        # Las averías propias se borran con sus fotos: el cascade del usuario
+        # se llevaría las filas y los archivos quedarían huérfanos en el volumen.
+        photos = [(o, pub) for o, pub in (await db.execute(
+            select(HazardReport.photo_original, HazardReport.photo_public).where(HazardReport.user_id == user.id)
+        )).all()]
+        await db.execute(delete(HazardReport).where(HazardReport.user_id == user.id))
         await db.execute(delete(Subscription).where(Subscription.user_id == user.id))
         await db.execute(delete(TrackedPlace).where(TrackedPlace.user_id == user.id))
         await db.execute(delete(UserReport).where(UserReport.user_id == user.id))
         await db.execute(delete(User).where(User.id == user.id))
     await db.commit()
+    for original, public in photos:
+        remove_media(original, public)
 
 
 async def _get_or_create_user(db: AsyncSession, device_id: str) -> User:

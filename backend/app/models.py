@@ -4,7 +4,7 @@ from datetime import datetime
 from geoalchemy2 import Geometry
 from sqlalchemy import (
     Boolean, DateTime, Enum, Float, ForeignKey,
-    Integer, JSON, String, Text, func,
+    Integer, JSON, String, Text, UniqueConstraint, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -49,6 +49,9 @@ class User(Base):
     notify_outages: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     notify_resolved: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     notify_radius_m: Mapped[int] = mapped_column(Integer, default=5000, server_default="5000", nullable=False)
+    # La moderación rechazó una avería suya por «Contenido inapropiado»: no
+    # puede mandar más averías (docs/design/moderacion.md).
+    hazard_blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
 
     reports: Mapped[list["UserReport"]] = relationship(back_populates="user")
@@ -201,3 +204,130 @@ class ScraperRun(Base):
     ids_monotonic: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     ids_dense: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class HazardCategory(str, enum.Enum):
+    cable = "cable"
+    poste = "poste"
+    chispas = "chispas"
+    arbol_cables = "arbol_cables"
+    arbol_calle = "arbol_calle"
+    otra = "otra"
+
+
+class HazardStatus(str, enum.Enum):
+    pending = "pending"        # esperando la moderación; nadie más la ve
+    published = "published"    # en el mapa
+    rejected = "rejected"      # la moderación no la publicó
+    removed = "removed"        # se publicó y después se quitó (denuncias)
+
+
+class HazardReport(Base):
+    """Avería con foto (docs/design/averia.md). Naive UTC en todas las fechas."""
+    __tablename__ = "hazard_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    category: Mapped[HazardCategory] = mapped_column(Enum(HazardCategory, name="hazardcategory"))
+    status: Mapped[HazardStatus] = mapped_column(Enum(HazardStatus, name="hazardstatus"), default=HazardStatus.pending, index=True)
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    accuracy_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    city: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    barrio: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    street: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    comment: Mapped[str | None] = mapped_column(String(280), nullable=True)
+    taken_at: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    # Rutas relativas a MEDIA_DIR. La original solo la ve la moderación.
+    photo_original: Mapped[str] = mapped_column(String(256))
+    photo_public: Mapped[str] = mapped_column(String(256))
+    # Zonas tapadas a mano por la moderación: [[x, y, w, h], ...] en fracciones 0–1.
+    blur_boxes: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reviewed_by: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    reject_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    seen_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # Oculta por denuncias hasta que la moderación decida.
+    hidden_by_flags: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+
+
+class HazardSeen(Base):
+    """«Yo también lo veo»: uno por dispositivo."""
+    __tablename__ = "hazard_seen"
+    __table_args__ = (UniqueConstraint("hazard_id", "device_id", name="uq_hazard_seen_device"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    hazard_id: Mapped[int] = mapped_column(ForeignKey("hazard_reports.id", ondelete="CASCADE"), index=True)
+    device_id: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+
+
+class HazardFlag(Base):
+    """Denuncia de una foto publicada: una abierta por dispositivo."""
+    __tablename__ = "hazard_flags"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    hazard_id: Mapped[int] = mapped_column(ForeignKey("hazard_reports.id", ondelete="CASCADE"), index=True)
+    device_id: Mapped[str] = mapped_column(String(128))
+    reason: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ModerationCode(Base):
+    """Código de 6 dígitos por correo para entrar a la moderación (se guarda el hash)."""
+    __tablename__ = "moderation_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(256), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+
+
+class ModerationSession(Base):
+    """Sesión de moderación (30 días). Se guarda el hash del token."""
+    __tablename__ = "moderation_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(256))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ModerationLog(Base):
+    """Quién hizo qué en la moderación."""
+    __tablename__ = "moderation_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(256))
+    action: Mapped[str] = mapped_column(String(32))
+    hazard_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    detail: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+
+
+class FeedbackMessage(Base):
+    """«Reportar un problema» (docs/design/soporte.md).
+
+    device_hash es un hash del dispositivo solo para el límite por día: el
+    correo que sale no lo lleva.
+    """
+    __tablename__ = "feedback_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    text: Mapped[str] = mapped_column(Text)
+    email: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    tech: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    device_hash: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    send_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
