@@ -15,7 +15,7 @@ Moderación»; aprobado por el dueño el 10/12/2026. Capturas en
   («LuzAlerts v1.2.x»). Sin pista, sin contador, sin aviso. Abre «Acceso de moderación».
   Con sesión abierta, Ajustes muestra arriba la sección **«Moderación»** con la fila
   `Moderación · N pendientes · M denuncias` y el número en ámbar.
-- **Compu:** la misma pantalla en `/admin` del sitio, con el mismo acceso.
+- **Compu:** la misma pantalla de la PWA, en `luzalerts.lat/app/moderacion` (`luzalerts.lat/admin` redirige ahí), con el mismo acceso.
 - La entrada oculta **no es la seguridad**: todo lo protege el servidor. Un código o una
   sesión inválida devuelve 401 sin decir si el correo existe.
 
@@ -65,7 +65,7 @@ Hoja «¿Por qué no se publica?»:
 El motivo va en el aviso al autor. **«Contenido inapropiado»** no avisa y bloquea al
 dispositivo para mandar averías.
 
-## Web (`/admin`)
+## Web (`/app/moderacion`)
 
 ![](moderacion/07-web-pendientes.png)
 
@@ -85,19 +85,20 @@ sola hasta la revisión.
 
 ## Para el código
 
-- `POST /admin/login` (correo) → manda el código; `POST /admin/verify` (correo, código) →
-  token de sesión. Todas las rutas `/admin/*` piden el token.
-- `GET /admin/hazards?status=pending|flagged|published|rejected`,
-  `POST /admin/hazards/{id}/publish`, `POST /admin/hazards/{id}/reject` (motivo),
-  `PATCH /admin/hazards/{id}` (categoría, zonas a tapar), `POST /admin/flags/{id}/resolve`.
+- `POST /moderation/login` (correo) → manda el código; `POST /moderation/verify` (correo,
+  código) → token de sesión. Todas las rutas `/moderation/*` piden `Authorization: Bearer`.
+- `GET /moderation/me` (pendientes y denuncias), `GET /moderation/hazards?status=pending|flagged|published|rejected`,
+  `GET /moderation/hazards/{id}/photo?variant=public|original`, `POST /moderation/hazards/{id}/publish`,
+  `POST /moderation/hazards/{id}/reject` (motivo), `PATCH /moderation/hazards/{id}` (categoría, zonas a tapar),
+  `POST /moderation/hazards/{id}/flags/resolve` (`keep` | `remove_photo` | `remove`).
 - Cada acción queda en un registro (quién, qué, cuándo).
 - Push al autor al publicar o rechazar ([`averia.md`](averia.md)).
 - El correo con el código sale de `luzalertspy@gmail.com` (o el remitente que se configure).
 
 ## Criterios de aceptación
 
-- [ ] Sin sesión, ninguna ruta `/admin/*` responde datos.
+- [ ] Sin sesión, ninguna ruta `/moderation/*` (salvo login y verify) responde datos.
 - [ ] 7 toques en la versión abren el acceso; menos de 7, nada visible.
 - [ ] Con sesión, Ajustes muestra «Moderación» con los números de pendientes y denuncias.
-- [ ] Publicar y rechazar funcionan desde el teléfono y desde `/admin`, y avisan al autor.
+- [ ] Publicar y rechazar funcionan desde el teléfono y desde `/app/moderacion`, y avisan al autor.
 - [ ] Con 3 denuncias la foto se oculta hasta revisarla.
