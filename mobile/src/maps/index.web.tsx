@@ -408,25 +408,40 @@ export function Circle({ center, radius, fillColor = 'rgba(0,0,0,0.1)', strokeCo
         if (!map) return;
         const id = idRef.current;
         const data = circlePolygon(center, radius);
+        // isStyleLoaded() también espera a los tiles, y cuando terminan no siempre
+        // llega otro «styledata»: se intenta agregar directo y, si el estilo todavía
+        // no está, se reintenta en «styledata» o «idle» hasta que entre.
         const add = () => {
-            if (!map.isStyleLoaded()) return false;
-            const src = map.getSource(id) as GeoJSONSource | undefined;
-            if (src) { src.setData(data); return true; }
-            map.addSource(id, { type: 'geojson', data });
-            map.addLayer({ id: `${id}-fill`, type: 'fill', source: id, paint: { 'fill-color': fillColor } });
-            map.addLayer({
-                id: `${id}-line`, type: 'line', source: id,
-                paint: {
-                    'line-color': strokeColor, 'line-width': strokeWidth,
-                    ...(lineDashPattern ? { 'line-dasharray': lineDashPattern.map(d => d / strokeWidth) } : {}),
-                },
-            });
-            return true;
+            try {
+                const src = map.getSource(id) as GeoJSONSource | undefined;
+                if (src) src.setData(data);
+                else map.addSource(id, { type: 'geojson', data });
+                if (!map.getLayer(`${id}-fill`)) {
+                    map.addLayer({ id: `${id}-fill`, type: 'fill', source: id, paint: { 'fill-color': fillColor } });
+                }
+                if (!map.getLayer(`${id}-line`)) {
+                    map.addLayer({
+                        id: `${id}-line`, type: 'line', source: id,
+                        paint: {
+                            'line-color': strokeColor, 'line-width': strokeWidth,
+                            ...(lineDashPattern ? { 'line-dasharray': lineDashPattern.map(d => d / strokeWidth) } : {}),
+                        },
+                    });
+                }
+                return true;
+            } catch {
+                return false; // el estilo todavía no está listo
+            }
         };
-        const onStyle = () => { if (add()) map.off('styledata', onStyle); };
-        if (!add()) map.on('styledata', onStyle);
+        const onStyle = () => {
+            if (!add()) return;
+            map.off('styledata', onStyle);
+            map.off('idle', onStyle);
+        };
+        if (!add()) { map.on('styledata', onStyle); map.on('idle', onStyle); }
         return () => {
             map.off('styledata', onStyle);
+            map.off('idle', onStyle);
             try {
                 if (map.getLayer(`${id}-line`)) map.removeLayer(`${id}-line`);
                 if (map.getLayer(`${id}-fill`)) map.removeLayer(`${id}-fill`);
