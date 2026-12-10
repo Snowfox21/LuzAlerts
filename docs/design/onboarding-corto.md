@@ -75,6 +75,9 @@ Igual que el slide de zonas actual, más corto. `Agregar un lugar` / `Ahora no`.
 «Te avisamos cuando hay un corte» — filas Ubicación y Notificaciones, y «Tu NIS de la
 ANDE lo pedimos recién cuando armes un reclamo.» `Activar y empezar` / `Ahora no`.
 
+`Ahora no` no pide nada, y el mapa tampoco pide la ubicación al abrir (solo la usa si
+ya hay permiso). Se vuelve a pedir con «Centrar en mí».
+
 ## Novedades para quien ya usa la app
 
 ![](onboarding-corto/06-novedades.png)

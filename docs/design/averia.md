@@ -171,7 +171,8 @@ Tarjeta inferior al tocar el marcador:
 
 ![](averia/11-primera-averia-cerca.png)
 
-La primera vez que aparece una avería publicada en pantalla, un globo sobre el marcador:
+La primera vez que hay una avería publicada a menos de 2 km del punto de «Cerca tuyo» (GPS o
+«Mi zona»), un globo sobre el marcador:
 «Una avería cerca tuyo» — «La mandó un vecino con foto y la revisamos. Tocala para verla.
 No te acerques.» `Entendido`. Una sola vez por teléfono.
 
