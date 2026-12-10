@@ -225,6 +225,46 @@ async def cleanup_old_data(days: int = 30) -> None:
         )
         await session.commit()
     logger.info(f"Cleanup done: removed {r1.rowcount} outages, {r2.rowcount} user reports older than {days} days.")
+    await cleanup_hazards_and_feedback(days)
+
+
+async def cleanup_hazards_and_feedback(days: int = 30) -> None:
+    """Averías (con sus fotos), mensajes de soporte y accesos de moderación viejos.
+
+    Una avería se borra a los `days` días de creada; las fotos se borran del
+    volumen compartido con el backend (MEDIA_DIR).
+    """
+    from app.database import AsyncSessionLocal
+    from app.models import FeedbackMessage, HazardReport, ModerationCode, ModerationSession
+    from app.photos import delete_photos
+    from sqlalchemy import delete, select
+
+    cutoff = datetime.utcnow() - timedelta(days=days)
+    async with AsyncSessionLocal() as session:
+        old = (await session.execute(
+            select(HazardReport.id, HazardReport.photo_original, HazardReport.photo_public)
+            .where(HazardReport.created_at < cutoff)
+        )).all()
+        for _, original, public in old:
+            delete_photos(original, public)
+        if old:
+            await session.execute(delete(HazardReport).where(HazardReport.id.in_([r[0] for r in old])))
+        r_fb = await session.execute(delete(FeedbackMessage).where(FeedbackMessage.created_at < cutoff))
+        await session.execute(delete(ModerationCode).where(ModerationCode.created_at < cutoff))
+        await session.execute(delete(ModerationSession).where(ModerationSession.expires_at < datetime.utcnow()))
+        await session.commit()
+    logger.info(f"Cleanup: {len(old)} hazards, {r_fb.rowcount} feedback messages older than {days} days.")
+
+
+async def retry_feedback() -> None:
+    """Reintentar los «Reportar un problema» que no salieron por correo."""
+    from app.database import AsyncSessionLocal
+    from app.support_mail import retry_unsent_feedback
+
+    async with AsyncSessionLocal() as session:
+        sent = await retry_unsent_feedback(session)
+    if sent:
+        logger.info(f"Feedback retry: {sent} messages sent.")
 
 
 async def normalize_and_save_outages(raw_outages: list[dict[str, Any]]) -> dict[str, int]:

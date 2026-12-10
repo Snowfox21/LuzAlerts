@@ -21,6 +21,7 @@ from processor import (
     normalize_and_save_outages,
     mark_resolved_outages,
     send_report_reminders,
+    retry_feedback,
 )
 from ande_parser import analyze_ande_ids
 
@@ -135,6 +136,11 @@ async def run_report_reminders():
         await send_report_reminders()
     except Exception as e:
         logger.error(f"Error sending report reminders: {e}", exc_info=True)
+    # Mismo job horario: reintentar los mensajes de soporte que no salieron.
+    try:
+        await retry_feedback()
+    except Exception as e:
+        logger.error(f"Error retrying feedback mail: {e}", exc_info=True)
 
 
 async def main():

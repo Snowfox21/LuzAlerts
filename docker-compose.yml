@@ -46,6 +46,14 @@ services:
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-https://luzalerts.lat}
       CORS_ORIGINS: ${CORS_ORIGINS:-https://app.luzalerts.lat}
+      # Averías con foto y moderación (docs/design/averia.md, moderacion.md)
+      MEDIA_DIR: /data/media
+      MODERATOR_EMAILS: ${MODERATOR_EMAILS:-luzalertspy@gmail.com}
+      # Gmail con contraseña de aplicación: códigos de moderación y soporte.
+      SMTP_USER: ${SMTP_USER:-luzalertspy@gmail.com}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    volumes:
+      - media:/data/media
     depends_on:
       db:
         condition: service_healthy
@@ -102,8 +110,13 @@ services:
       # включая Web Push для PWA — ему нужен тот же приватный VAPID-ключ.
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-https://luzalerts.lat}
+      # Borra las fotos de averías viejas y reintenta los correos de soporte.
+      MEDIA_DIR: /data/media
+      SMTP_USER: ${SMTP_USER:-luzalertspy@gmail.com}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     volumes:
       - ande_profiles:/profiles
+      - media:/data/media
     depends_on:
       db:
         condition: service_healthy
@@ -123,3 +136,4 @@ services:
 volumes:
   pgdata:
   ande_profiles:
+  media:

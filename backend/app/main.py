@@ -14,6 +14,7 @@ from app.database import get_db
 from app.limiter import limiter
 from app.models import Outage, OutageSource, ScraperRun, UserReport
 from app.routers import app_config, geocode, users, outages, reports, share, subscriptions, comments
+from app.routers import feedback, hazards, moderation
 
 
 app = FastAPI(
@@ -31,7 +32,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()],
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    # Authorization: token de la moderación (docs/design/moderacion.md)
+    allow_headers=["Content-Type", "Authorization"],
     allow_credentials=False,
     max_age=600,
 )
@@ -44,6 +46,9 @@ app.include_router(comments.router)
 app.include_router(share.router)
 app.include_router(app_config.router)
 app.include_router(geocode.router)
+app.include_router(hazards.router)
+app.include_router(moderation.router)
+app.include_router(feedback.router)
 
 
 @app.get("/", tags=["health"])

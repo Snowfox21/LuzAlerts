@@ -46,6 +46,33 @@ class Settings(BaseSettings):
     # касается. Через запятую; localhost — для `expo start --web`.
     CORS_ORIGINS: str = "https://app.luzalerts.lat,http://localhost:8081,http://localhost:19006"
 
+    # ── Averías con foto (docs/design/averia.md) ──
+    # Carpeta de las fotos (volumen compartido entre backend y scraper).
+    MEDIA_DIR: str = "/data/media"
+    # Una avería publicada sale del mapa a las tantas horas, como los reportes.
+    HAZARD_AUTO_RESOLVE_HOURS: int = 96
+    HAZARD_MAX_PER_HOUR: int = 3
+    HAZARD_MAX_PHOTO_MB: int = 10
+    # Con tantas denuncias abiertas la foto se oculta hasta revisarla.
+    HAZARD_FLAG_HIDE_THRESHOLD: int = 3
+
+    # ── Moderación (docs/design/moderacion.md) ──
+    # Correos que pueden entrar, separados por coma. Vacío = nadie.
+    MODERATOR_EMAILS: str = ""
+    MODERATION_CODE_TTL_MIN: int = 10
+    MODERATION_CODE_MAX_ATTEMPTS: int = 5
+    MODERATION_SESSION_DAYS: int = 30
+
+    # ── Correo (códigos de acceso y «Reportar un problema») ──
+    # Gmail con contraseña de aplicación. Sin SMTP_PASSWORD no se manda nada:
+    # el acceso de moderación responde 503 y el soporte queda guardado.
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USER: str = "luzalertspy@gmail.com"
+    SMTP_PASSWORD: str | None = None
+    SUPPORT_EMAIL: str = "luzalertspy@gmail.com"
+    FEEDBACK_MAX_PER_DAY: int = 5
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
