@@ -129,6 +129,7 @@ class ModHazardOut(HazardOut):
     created_at: str
     reject_reason: str | None
     hidden_by_flags: bool
+    blur_boxes: list[list[float]] | None
     flags: dict[str, int]
     context: dict
 
@@ -143,7 +144,8 @@ async def _mod_out(db: AsyncSession, h: HazardReport) -> ModHazardOut:
     return ModHazardOut(
         **base, status=h.status, accuracy_m=h.accuracy_m, taken_at=utc_iso(h.taken_at),
         created_at=utc_iso(h.created_at), reject_reason=h.reject_reason,
-        hidden_by_flags=h.hidden_by_flags, flags=flags, context=await moderation_context(db, h),
+        hidden_by_flags=h.hidden_by_flags, blur_boxes=h.blur_boxes, flags=flags,
+        context=await moderation_context(db, h),
     )
 
 

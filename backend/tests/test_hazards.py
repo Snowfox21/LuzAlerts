@@ -195,6 +195,7 @@ async def test_manual_blur_and_category_change(client, db):
     headers = await _mod_headers(db)
     r = await client.patch(f"/moderation/hazards/{hid}", json={"category": "arbol_calle", "blur_boxes": [[0.1, 0.1, 0.3, 0.2]]}, headers=headers)
     assert r.status_code == 200 and r.json()["category"] == "arbol_calle"
+    assert r.json()["blur_boxes"] == [[0.1, 0.1, 0.3, 0.2]]
     bad = await client.patch(f"/moderation/hazards/{hid}", json={"blur_boxes": [[0.1, 2, 0.3, 0.2]]}, headers=headers)
     assert bad.status_code == 422
     orig = await client.get(f"/moderation/hazards/{hid}/photo?variant=original", headers=headers)
