@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, PixelRatio, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import MapView, { MapMarker, Marker, MapPressEvent, Region } from '../../src/maps';
+import MapView, { Circle, MapMarker, Marker, MapPressEvent, Region } from '../../src/maps';
 import { useFocusEffect, useGlobalSearchParams, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
-import { AlertTriangle, Eye, EyeOff, LocateFixed, Settings, Zap } from 'lucide-react-native';
+import { AlertTriangle, ChevronRight, Eye, EyeOff, LocateFixed, Settings, Zap } from 'lucide-react-native';
 import { Outage, OutageSource, OutageStatus } from '../../src/api/types';
 import apiClient from '../../src/api/client';
 import { OutageCard } from '../../src/components/OutageCard';
@@ -18,7 +18,7 @@ import { WhatsAppButton } from '../../src/share/WhatsAppButton';
 import { NEARBY_RADIUS_M, NearbyCounts, NearbySummary, countHazardsNearby, fetchNearbyCounts } from '../../src/map/NearbySummary';
 import { useShowResolved } from '../../src/utils/showResolved';
 import { reverseGeocode } from '../../src/utils/reverseGeocode';
-import { fetchHazards, Hazard, HAZARD_COLOR } from '../../src/hazards/api';
+import { fetchHazards, Hazard, HAZARD_COLOR, isZone, ZONE_COLOR } from '../../src/hazards/api';
 import { HazardCard } from '../../src/hazards/HazardCard';
 import { HazardMarkerIcon } from '../../src/hazards/HazardMarker';
 import { ReportChooser } from '../../src/hazards/ReportChooser';
@@ -79,6 +79,7 @@ export default function MapScreen() {
     const [selectedOutage, setSelectedOutage] = useState<Outage | null>(null);
     // Averías publicadas (docs/design/averia.md) y la elegida en el mapa.
     const [hazards, setHazards] = useState<Hazard[]>([]);
+    const zones = useMemo(() => hazards.filter(isZone), [hazards]);
     const [selectedHazard, setSelectedHazard] = useState<Hazard | null>(null);
     const [chooserOpen, setChooserOpen] = useState(false);
     const [newsOpen, setNewsOpen] = useState(false);
@@ -121,6 +122,7 @@ export default function MapScreen() {
     const [dataTick, setDataTick] = useState(0);
     const [placeLabel, setPlaceLabel] = useState<string | null>(null);
     const [topBarHeight, setTopBarHeight] = useState(0);
+    const [summaryHeight, setSummaryHeight] = useState(0);
 
     const stopRestoreGuard = useCallback(() => {
         if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
@@ -279,7 +281,8 @@ export default function MapScreen() {
     }, [userPoint?.latitude, userPoint?.longitude, dataTick]);
     const nearbyCounts = useMemo(
         () => (areaCounts && userPoint
-            ? { ...areaCounts, averias: countHazardsNearby(userPoint.latitude, userPoint.longitude, hazards) }
+            // Las zonas afectadas no son un punto: no cuentan en «Cerca tuyo».
+            ? { ...areaCounts, averias: countHazardsNearby(userPoint.latitude, userPoint.longitude, hazards.filter(h => !isZone(h))) }
             : null),
         [areaCounts, hazards, userPoint],
     );
@@ -392,6 +395,27 @@ export default function MapScreen() {
     }, []);
 
 
+    // Debajo de «Cerca tuyo» (o de la barra, si todavía no hay resumen).
+    const zoneBannerTop = topBarHeight + 8 + (nearbyCounts && summaryHeight ? summaryHeight + 8 : 0);
+
+    // Franja de zonas: aleja el mapa hasta que se vean todas.
+    const showAllZones = () => {
+        if (zones.length === 0) return;
+        let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+        for (const z of zones) {
+            const dLat = (z.radius_m ?? 4000) / 111320;
+            const dLon = dLat / Math.cos((z.latitude * Math.PI) / 180);
+            minLat = Math.min(minLat, z.latitude - dLat); maxLat = Math.max(maxLat, z.latitude + dLat);
+            minLon = Math.min(minLon, z.longitude - dLon); maxLon = Math.max(maxLon, z.longitude + dLon);
+        }
+        const region = {
+            latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2,
+            latitudeDelta: (maxLat - minLat) * 1.4, longitudeDelta: (maxLon - minLon) * 1.4,
+        };
+        saveRegion(region);
+        mapRef.current?.animateToRegion(region, 650);
+    };
+
     const centerOnUser = async () => {
         clearDeferred('location');
         const { status } = await Location.requestForegroundPermissionsAsync();
@@ -466,7 +490,15 @@ export default function MapScreen() {
                     // событием — stopPropagation в Marker его не гасит, поэтому фильтруем тут
                     if (e.nativeEvent.action === 'marker-press') return;
                     setSelectedOutage(null);
-                    setSelectedHazard(null);
+                    // Un toque dentro de una zona afectada abre su tarjeta («Tocá un
+                    // círculo para ver más»); con varias superpuestas, la más chica.
+                    const at = e.nativeEvent.coordinate;
+                    const zone = at
+                        ? zones
+                            .filter(z => distanceMeters(at.latitude, at.longitude, z.latitude, z.longitude) <= (z.radius_m ?? 4000))
+                            .sort((a, b) => (a.radius_m ?? 4000) - (b.radius_m ?? 4000))[0]
+                        : undefined;
+                    setSelectedHazard(zone ?? null);
                 }}
                 zoomEnabled
                 scrollEnabled
@@ -513,6 +545,19 @@ export default function MapScreen() {
                         </Marker>
                     );
                 })}
+                {/* Zonas afectadas (docs/design/averia-fuente-externa.md): círculo
+                    rojo casi transparente; el marcador de avería va al centro. */}
+                {zones.map(zone => (
+                    <Circle
+                        key={`zone-${zone.id}`}
+                        center={{ latitude: zone.latitude, longitude: zone.longitude }}
+                        radius={zone.radius_m ?? 4000}
+                        fillColor="rgba(239,68,68,0.10)"
+                        strokeColor="rgba(239,68,68,0.45)"
+                        strokeWidth={1.5}
+                        lineDashPattern={[6, 5]}
+                    />
+                ))}
                 {hazards.map(hazard => {
                     const selected = selectedHazard?.id === hazard.id;
                     return (
@@ -557,8 +602,31 @@ export default function MapScreen() {
                     place={placeLabel}
                     counts={nearbyCounts}
                     onPress={() => router.push('/(tabs)/list')}
+                    onLayout={e => setSummaryHeight(e.nativeEvent.layout.height)}
                     style={[styles.nearby, { top: topBarHeight + 8 }, sideSheet && styles.nearbyLandscape]}
                 />
+            )}
+
+            {zones.length > 0 && topBarHeight > 0 && (
+                <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={showAllZones}
+                    accessibilityRole="button"
+                    style={[styles.nearby, styles.zoneBanner, { top: zoneBannerTop }, sideSheet && styles.nearbyLandscape]}
+                >
+                    <View style={styles.zoneBannerIcon}>
+                        <HazardMarkerIcon size={20} iconSize={12} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.zoneBannerTitle} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
+                            {zoneBannerTitle(zones)}
+                        </Text>
+                        <Text style={styles.zoneBannerText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
+                            Según medios. Tocá un círculo para ver más.
+                        </Text>
+                    </View>
+                    <ChevronRight size={16} color="#FECACA" />
+                </TouchableOpacity>
             )}
 
             <View style={[styles.legend, { bottom: tabBarHeight + 20 }]}>
@@ -592,6 +660,12 @@ export default function MapScreen() {
                     <LegendIcon color={HAZARD_COLOR} hazard />
                     <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Avería</Text>
                 </View>
+                {zones.length > 0 && (
+                    <View style={styles.legendItem}>
+                        <View style={styles.legendZone} />
+                        <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Zona afectada</Text>
+                    </View>
+                )}
             </View>
 
             <View
@@ -644,7 +718,7 @@ export default function MapScreen() {
             )}
 
             {hazardTip && !newsOpen && !selectedHazard && !selectedOutage && (
-                <View style={[styles.tip, { top: topBarHeight + 104 }]}>
+                <View style={[styles.tip, { top: zoneBannerTop + (zones.length > 0 ? 64 : 0) }]}>
                     <Text style={styles.tipTitle}>Una avería cerca tuyo</Text>
                     <Text style={styles.tipText}>La mandó un vecino con foto y la revisamos. Tocala para verla. No te acerques.</Text>
                     <View style={styles.tipActions}>
@@ -707,6 +781,13 @@ export default function MapScreen() {
             )}
         </View>
     );
+}
+
+// «Temporal: problemas en 2 zonas»: la palabra sale del título de la nota.
+function zoneBannerTitle(zones: Hazard[]): string {
+    const text = zones.map(z => z.comment ?? '').join(' ').toLowerCase();
+    const event = /tormenta/.test(text) ? 'Tormenta' : /vendaval/.test(text) ? 'Vendaval' : /temporal/.test(text) ? 'Temporal' : 'Atención';
+    return `${event}: problemas en ${zones.length === 1 ? '1 zona' : `${zones.length} zonas`}`;
 }
 
 const styles = StyleSheet.create({
@@ -817,6 +898,29 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
     },
+    legendZone: {
+        width: 13,
+        height: 13,
+        borderRadius: 7,
+        borderWidth: 1.2,
+        borderStyle: 'dashed',
+        borderColor: '#F87171',
+        backgroundColor: 'rgba(239,68,68,0.18)',
+    },
+    zoneBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        backgroundColor: 'rgba(127,29,29,0.92)',
+        borderWidth: 1,
+        borderColor: 'rgba(248,113,113,0.45)',
+        borderRadius: 12,
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+    },
+    zoneBannerIcon: { width: 22, alignItems: 'center' },
+    zoneBannerTitle: { color: DS.text, fontSize: 13, fontWeight: '800' },
+    zoneBannerText: { color: '#FECACA', fontSize: 12 },
     legendIconOff: {
         opacity: 0.4,
     },

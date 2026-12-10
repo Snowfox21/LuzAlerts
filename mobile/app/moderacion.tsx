@@ -1,17 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    ActivityIndicator, Alert, GestureResponderEvent, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl,
+    ActivityIndicator, Alert, GestureResponderEvent, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl,
     ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, Check, LogOut, Shield } from 'lucide-react-native';
+import { ArrowLeft, Check, ExternalLink, LogOut, Newspaper, Shield, Zap } from 'lucide-react-native';
+import { HazardMarkerIcon } from '../src/hazards/HazardMarker';
 import { ChoiceSheet } from '../src/components/ChoiceSheet';
 import { DS } from '../src/components/DesignSystem';
-import { CATEGORIES, HAZARD_BG, HAZARD_COLOR } from '../src/hazards/api';
+import { CATEGORIES, HAZARD_BG, HAZARD_COLOR, isMedia, isZone } from '../src/hazards/api';
 import {
     editHazard, fetchQueue, FLAG_LABELS, forgetSession, getModToken, isUnauthorized, logout, ModHazard, ModTab,
     publishHazard, REJECT_REASONS, RejectReason, rejectHazard, requestCode, resolveFlags, verifyCode,
+    removeHazard,
 } from '../src/moderation/api';
 import { ModPhoto } from '../src/moderation/ModPhoto';
 import { parseApiDate } from '../src/utils/date';
@@ -181,7 +183,8 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
                 // al terminar pasa sola a la siguiente
                 const i = list.findIndex(h => h.id === updated.id);
                 const following = next[i] ?? null;
-                setOpenId(following ? following.id : null);
+                // Lo de medios no tiene revisión con foto: se vuelve a la lista.
+                setOpenId(following && !isMedia(following) ? following.id : null);
             }
             return next;
         });
@@ -190,7 +193,7 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
         if (tab !== 'published' && wasHere && !stillHere) setCounts(c => ({ ...c, [tab]: Math.max(0, c[tab] - 1) }));
     };
 
-    if (open) {
+    if (open && !isMedia(open)) {
         return (
             <Review
                 // Una instancia por avería: zonas tapadas a medio guardar, menú de
@@ -231,11 +234,17 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
                     );
                 })}
             </View>
+            {tab === 'published' && (
+                <Text style={styles.mediaHint}>Lo de los medios se publica solo. Si algo está mal, quitalo acá.</Text>
+            )}
             <ScrollView contentContainerStyle={[styles.list, { paddingBottom: bottom + 16 }]}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={DS.amber} />}>
                 {items === null ? <ActivityIndicator color={DS.amber} style={{ marginTop: 40 }} /> : items.length === 0 ? (
                     <Text style={styles.empty}>{tab === 'pending' ? 'No hay averías para revisar.' : tab === 'flagged' ? 'No hay denuncias.' : 'No hay averías publicadas.'}</Text>
-                ) : items.map(h => (
+                ) : items.map(h => isMedia(h) ? (
+                    <MediaItem key={h.id} hazard={h} flaggedTab={tab === 'flagged'} onDone={updated => afterAction(updated, false)}
+                        onUnauthorized={async () => { await forgetSession(); onSignedOut(); }} />
+                ) : (
                     <TouchableOpacity key={h.id} style={styles.item} onPress={() => setOpenId(h.id)} activeOpacity={0.85}>
                         <ModPhoto id={h.id} style={styles.thumb} />
                         <View style={{ flex: 1, gap: 3 }}>
@@ -253,6 +262,77 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
                     </TouchableOpacity>
                 ))}
             </ScrollView>
+        </View>
+    );
+}
+
+// Avería o zona de los medios (docs/design/averia-fuente-externa.md): sin foto ni
+// revisión; se ve la nota y se quita del mapa si está mal.
+function MediaItem({ hazard, flaggedTab, onDone, onUnauthorized }: {
+    hazard: ModHazard;
+    flaggedTab: boolean;
+    onDone: (h: ModHazard) => void;
+    onUnauthorized: () => void;
+}) {
+    const [busy, setBusy] = useState(false);
+    const zone = isZone(hazard);
+    const outlets = [...new Set((hazard.sources ?? []).map(s => s.outlet))].join(', ');
+    const url = hazard.sources?.[0]?.url;
+    const run = async (fn: () => Promise<ModHazard>) => {
+        setBusy(true);
+        try { onDone(await fn()); } catch (e) {
+            if (isUnauthorized(e)) onUnauthorized();
+            else Alert.alert('No se pudo', 'Probá de nuevo.');
+        } finally { setBusy(false); }
+    };
+    const remove = () => Alert.alert('Quitar del mapa', zone ? '¿Quitar esta zona afectada?' : '¿Quitar esta avería?', [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Quitar', style: 'destructive', onPress: () => run(() => removeHazard(hazard.id)) },
+    ]);
+    const place = zone
+        ? `${hazard.city ?? ''}${hazard.radius_m ? ` · radio ${Math.round(hazard.radius_m / 1000)} km` : ''}`
+        : [hazard.street, hazard.barrio, hazard.city].filter(Boolean).join(', ');
+    return (
+        <View style={[styles.item, { flexDirection: 'column', gap: 10 }]}>
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+                <View style={[styles.thumb, styles.mediaTile, zone && styles.mediaTileZone]}>
+                    {zone ? <HazardMarkerIcon size={30} iconSize={17} /> : <Zap size={30} color={HAZARD_COLOR} />}
+                </View>
+                <View style={{ flex: 1, gap: 3 }}>
+                    <View style={styles.itemTop}>
+                        <Text style={styles.itemTitle} numberOfLines={2}>{zone ? `Zona afectada · ${hazard.comment ?? ''}` : hazard.category_label}</Text>
+                        <Text style={styles.itemTime}>{ago(hazard.published_at)}</Text>
+                    </View>
+                    <Text style={styles.itemPlace} numberOfLines={1}>{place}</Text>
+                    <View style={styles.mediaSource}>
+                        <Newspaper size={12} color={DS.textMuted} />
+                        <Text style={styles.mediaSourceText} numberOfLines={2}>FUENTE EXTERNA · {outlets}</Text>
+                    </View>
+                    {flaggedTab && <Text style={styles.itemFlag}>{Object.values(hazard.flags).reduce((a, b) => a + b, 0)} denuncias{hazard.hidden_by_flags ? ' · oculta' : ''}</Text>}
+                    {/* Los motivos, para decidir sin abrir nada (lo de medios no tiene revisión). */}
+                    {flaggedTab && Object.entries(hazard.flags).map(([k, n]) => (
+                        <Text key={k} style={styles.flagLine}>{n} × {FLAG_LABELS[k] ?? k}</Text>
+                    ))}
+                </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+                {url ? (
+                    <TouchableOpacity style={styles.mediaBtn} onPress={() => Linking.openURL(url).catch(() => {})}>
+                        <Text style={styles.mediaBtnText}>Ver la nota</Text>
+                        <ExternalLink size={12} color={DS.text} />
+                    </TouchableOpacity>
+                ) : null}
+                {flaggedTab && (
+                    <TouchableOpacity style={styles.mediaBtn} disabled={busy} onPress={() => run(() => resolveFlags(hazard.id, 'keep'))}>
+                        <Text style={styles.mediaBtnText}>Mantener</Text>
+                    </TouchableOpacity>
+                )}
+                {hazard.status === 'published' && (
+                    <TouchableOpacity style={[styles.mediaBtn, styles.mediaBtnRemove]} disabled={busy} onPress={remove}>
+                        {busy ? <ActivityIndicator color={DS.redLight} /> : <Text style={styles.mediaBtnRemoveText}>Quitar del mapa</Text>}
+                    </TouchableOpacity>
+                )}
+            </View>
         </View>
     );
 }
@@ -476,6 +556,15 @@ const styles = StyleSheet.create({
     empty: { color: DS.textMuted, fontSize: 14, textAlign: 'center', marginTop: 40 },
     item: { flexDirection: 'row', gap: 12, backgroundColor: DS.surface, borderRadius: 12, padding: 10 },
     thumb: { width: 76, height: 76, borderRadius: 8 },
+    mediaHint: { color: DS.textMuted, fontSize: 12, lineHeight: 17, paddingHorizontal: 16, paddingBottom: 10 },
+    mediaTile: { backgroundColor: HAZARD_BG, alignItems: 'center', justifyContent: 'center' },
+    mediaTileZone: { backgroundColor: 'rgba(239,68,68,0.14)' },
+    mediaSource: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    mediaSourceText: { flex: 1, color: DS.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
+    mediaBtn: { flex: 1, minHeight: 36, borderRadius: 8, borderWidth: 1, borderColor: '#475569', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+    mediaBtnText: { color: DS.text, fontSize: 13 },
+    mediaBtnRemove: { backgroundColor: 'rgba(239,68,68,0.15)', borderColor: 'rgba(239,68,68,0.45)' },
+    mediaBtnRemoveText: { color: DS.redLight, fontSize: 13, fontWeight: '800' },
     itemTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
     itemTitle: { color: DS.text, fontSize: 15, fontWeight: '800', flexShrink: 1 },
     itemTime: { color: DS.textMuted, fontSize: 11 },
