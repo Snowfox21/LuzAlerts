@@ -473,7 +473,15 @@ export default function MapScreen() {
                     // событием — stopPropagation в Marker его не гасит, поэтому фильтруем тут
                     if (e.nativeEvent.action === 'marker-press') return;
                     setSelectedOutage(null);
-                    setSelectedHazard(null);
+                    // Un toque dentro de una zona afectada abre su tarjeta («Tocá un
+                    // círculo para ver más»); con varias superpuestas, la más chica.
+                    const at = e.nativeEvent.coordinate;
+                    const zone = at
+                        ? zones
+                            .filter(z => distanceMeters(at.latitude, at.longitude, z.latitude, z.longitude) <= (z.radius_m ?? 4000))
+                            .sort((a, b) => (a.radius_m ?? 4000) - (b.radius_m ?? 4000))[0]
+                        : undefined;
+                    setSelectedHazard(zone ?? null);
                 }}
                 zoomEnabled
                 scrollEnabled
