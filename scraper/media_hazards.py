@@ -105,7 +105,12 @@ _NEGATED_RE = re.compile(
 # Cualquier verbo de reposición con un «no» justo antes (≤ 2 palabras) cuenta como negado.
 _NEG_BEFORE_RE = re.compile(r"\b(no|sin|nunca)\b(?:\s+\S+){0,2}\s*$", re.IGNORECASE)
 # Lo que viene después de estas palabras ya no es «volvió»: «…pero Barrio Obrero sigue sin luz».
-_CONTRAST_RE = re.compile(r"\b(pero|aunque|mientras|sin\s+embargo|siguen?|todavía|todavia|aún|aun|resta|restan|falta|faltan)\b", re.IGNORECASE)
+_CONTRAST_RE = re.compile(
+    r"\b(pero|aunque|mientras|sin\s+embargo|siguen?|todavía|todavia|aún|aun|resta|restan|falta|faltan|"
+    # Lo que todavía se está haciendo: «…y trabaja para restablecerlo en San Lorenzo».
+    r"trabaja\w*|intenta\w*|procura\w*|busca\w*|espera\w*|se\s+prevé|en\s+proceso)\b",
+    re.IGNORECASE,
+)
 _FULL_RE = re.compile(r"\b(9\d|100)\s?%|\btotalidad\b|\bnormaliz|\bcompletamente\b|\btodo el servicio\b|\bcasi todos?\b", re.IGNORECASE)
 POWER_BARRIO_RADIUS_M = 1200
 # Tiene que ser la luz: «ESSAP restableció el agua» no es reposición de energía.
@@ -396,7 +401,7 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                 elif c["kind"] == "power":
                     # Barrio y ciudad entera no se mezclan: un barrio verde cerca del centro
                     # no es la reposición de toda la ciudad.
-                    q = q.where(HazardReport.barrio.isnot(None)) if c.get("barrio") else \
+                    q = q.where(HazardReport.barrio == c["barrio"], HazardReport.city == c["city"]) if c.get("barrio") else \
                         q.where(HazardReport.barrio.is_(None), HazardReport.city == c["city"])
                 existing = (await session.execute(q.limit(1))).scalar_one_or_none()
                 # Otra nota sobre algo que la moderación ya quitó en el mismo lugar:

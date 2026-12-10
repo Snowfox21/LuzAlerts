@@ -58,6 +58,8 @@ def test_restored_places():
     assert restored_places("ESSAP restableció la totalidad del servicio de agua potable en Luque.") == ([], [])
     assert restored_places("ANDE repone el 60 % del servicio en Sajonia.") == ([], [])
     assert restored_places("ANDE normalizó el 60 % del servicio en Luque.") == ([], [])
+    # Cada ciudad con su propia afirmación.
+    assert restored_places("ANDE normalizó el servicio en Luque y trabaja para restablecerlo en San Lorenzo.") == ([], ["Luque"])
     # Un barrio con «totalidad» no es la ciudad entera.
     assert restored_places("ANDE restableció la totalidad del servicio en el barrio San Pablo de San Lorenzo.") == ([], [])
 
@@ -249,3 +251,10 @@ def test_restoration_article_keeps_point_hazard():
     got = sorted((c["kind"], c.get("category"), c.get("street")) for c in candidates_from_items([CENTERS_TXT], now=NOW))
     assert ("point", "poste", "España") in got
     assert ("power", "otra", None) in got
+
+
+async def test_neighbouring_barrios_get_their_own_circles(client):
+    CENTERS["barrio Tacumbú, Asunción, Paraguay"] = (-25.3080, -57.6260)  # a ~350 m de Barrio Obrero
+    await save_media_hazards([STORM], geocode=fake_geocode, now=NOW)
+    await save_media_hazards([_item("ANDE repuso el servicio en Barrio Obrero y Tacumbú")], geocode=fake_geocode, now=NOW)
+    assert sorted(g.barrio for g in await _media("power")) == ["Barrio Obrero", "Tacumbú"]
