@@ -13,6 +13,7 @@ import { TrackedPlacesEditor } from '../src/places/TrackedPlacesEditor';
 import { getHomeZone } from '../src/utils/homeZone';
 import { HAZARD_BG, HAZARD_COLOR } from '../src/hazards/api';
 import { markNewsSeen } from '../src/news/news';
+import { CABLE_BANNER_IMAGE } from '../src/hazards/examples';
 
 export const ONBOARDING_KEY = '@luzalerts_onboarding_done';
 
@@ -319,7 +320,7 @@ function ActionsIntro({ title, body }: { title: string; body: string }) {
     return (
         <ScrollView style={{ alignSelf: 'stretch' }} contentContainerStyle={styles.actionsWrap} showsVerticalScrollIndicator={false}>
             <IntroHeading title={title} body={body} />
-            <Image source={require('../assets/averia/ejemplo-cable.jpg')} style={styles.actionsImage} accessibilityIgnoresInvertColors />
+            <Image source={CABLE_BANNER_IMAGE} style={styles.actionsImage} accessibilityIgnoresInvertColors />
             {ACTIONS.map(a => (
                 <View key={a.title} style={styles.actionRow}>
                     <View style={[styles.actionIcon, { backgroundColor: a.bg }]}><a.Icon size={21} color={a.color} /></View>
