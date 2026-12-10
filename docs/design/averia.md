@@ -67,6 +67,13 @@ El botón amarillo del mapa abre una hoja con dos opciones:
 
 ### 3. Cámara
 
+> **PWA:** se usa la cámara del sistema (`<input type="file" capture="environment">`;
+> en iPhone abre directo la cámara) con el aviso «Sacala desde lejos», el ejemplo, el
+> estado de la ubicación y el botón `Abrir la cámara`. Se acepta solo una foto de menos
+> de 2 minutos («Usá la cámara: la foto tiene que ser de recién.»). En la web no se usa
+> `expo-camera`, que al cargarse baja un script de cdn.jsdelivr.net.
+
+
 ![](averia/04-camara.png)
 
 Cámara a pantalla completa, con:
@@ -120,10 +127,13 @@ Buenas. Quiero reportar un árbol caído en la vía pública.
 ```
 
 Cómo se manda la foto (wa.me no adjunta archivos):
-- **Android:** intent de compartir a WhatsApp con la imagen y el texto, dirigido al chat
-  `595985853144`. Si falla, la hoja de compartir del sistema con la imagen y el texto.
-- **PWA (iPhone):** Web Share con el archivo y el texto; el usuario elige el chat. Si el
-  navegador no comparte archivos: guarda la foto y abre `wa.me/595985853144?text=…`.
+- **Teléfono (Android):** dos pasos. `Mandar por WhatsApp` abre el chat del
+  `595985853144` con el mensaje (y lo copia). `Compartir la foto` abre la hoja de
+  compartir del sistema para mandar la foto en ese mismo chat. Debajo:
+  «WhatsApp se abre con el mensaje; la foto la mandás con «Compartir la foto».»
+- **PWA (iPhone):** Web Share con la foto y el texto juntos; el usuario elige el chat.
+  Si el navegador no comparte archivos: copia el mensaje y abre
+  `wa.me/595985853144?text=…`.
 - La foto que se manda es la **original** (sin tapar), porque la manda el propio usuario.
 
 **Dónde sale:** solo si la avería está **dentro de Asunción**. El 0985 853 144 es el
