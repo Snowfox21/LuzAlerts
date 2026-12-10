@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Navigation, Settings, Zap } from 'lucide-react-native';
+import { CheckCircle2, Navigation, Settings, Zap } from 'lucide-react-native';
 import { Outage, OutageSource, OutageStatus } from '../../src/api/types';
 import apiClient from '../../src/api/client';
 import { OutageCard } from '../../src/components/OutageCard';
 import { CHROME_MAX_FONT_SCALE, DS, IconButton, ScreenHeader, sharedStyles } from '../../src/components/DesignSystem';
 import { parseApiDate } from '../../src/utils/date';
+import { useShowResolved } from '../../src/utils/showResolved';
 import { OutageDetail } from '../outage/[id]';
 import { ReportDetail } from '../report/[id]';
 
@@ -63,6 +64,9 @@ export default function ListScreen() {
     const [initialLoading, setInitialLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [filter, setFilter] = useState<Filter>('all');
+    // Misma preferencia que «Resuelto» en la leyenda del mapa: decide si
+    // «Todos» incluye los resueltos (por defecto no).
+    const [showResolved, setShowResolved] = useShowResolved();
     const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
     const [selectedId, setSelectedId] = useState<number | null>(null);
     // Sube con cada actualización de la lista: el detalle de la tablet se
@@ -133,15 +137,22 @@ export default function ListScreen() {
         };
     }, []);
 
+    const hiddenResolved = useMemo(
+        () => (showResolved ? 0 : outages.filter(item => item.status === OutageStatus.RESOLVED).length),
+        [outages, showResolved],
+    );
+
     const filtered = useMemo(() => {
-        if (filter === 'all' || filter === 'near') return outages;
+        if (filter === 'all' || filter === 'near') {
+            return showResolved ? outages : outages.filter(item => item.status !== OutageStatus.RESOLVED);
+        }
         const status = {
             planned: OutageStatus.PLANNED,
             active: OutageStatus.ACTIVE,
             resolved: OutageStatus.RESOLVED,
         }[filter];
         return outages.filter(item => item.status === status);
-    }, [filter, outages]);
+    }, [filter, outages, showResolved]);
 
     // Проверяем свежесть последней успешной проверки источника, а не наличие
     // событий: пустой, но успешно обработанный раунд не считается поломкой.
@@ -229,6 +240,24 @@ export default function ListScreen() {
                         refreshControl={
                             <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchOutages(); }} tintColor={DS.amber} />
                         }
+                        ListFooterComponent={
+                            filter === 'all' && (hiddenResolved > 0 || showResolved) ? (
+                                <TouchableOpacity
+                                    activeOpacity={0.8}
+                                    onPress={() => setShowResolved(!showResolved)}
+                                    style={styles.resolvedFooter}
+                                    accessibilityRole="button"
+                                >
+                                    <CheckCircle2 size={14} color={DS.greenLight} />
+                                    <Text style={styles.resolvedFooterText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
+                                        {showResolved
+                                            ? 'Mostrando resueltos · '
+                                            : `${hiddenResolved} ${hiddenResolved === 1 ? 'corte resuelto oculto' : 'cortes resueltos ocultos'} · `}
+                                        <Text style={styles.resolvedFooterAction}>{showResolved ? 'Ocultar resueltos' : 'Ver resueltos'}</Text>
+                                    </Text>
+                                </TouchableOpacity>
+                            ) : null
+                        }
                         ListEmptyComponent={
                             <View style={styles.emptyWrap}>
                                 <View style={styles.emptyIconCircle}>
@@ -293,6 +322,22 @@ export default function ListScreen() {
 }
 
 const styles = StyleSheet.create({
+    resolvedFooter: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        paddingTop: 14,
+        paddingBottom: 4,
+    },
+    resolvedFooterText: {
+        color: DS.textMuted,
+        fontSize: 12,
+    },
+    resolvedFooterAction: {
+        color: DS.amber,
+        fontWeight: '600',
+    },
     filtersWrap: {
         paddingBottom: 12,
     },
