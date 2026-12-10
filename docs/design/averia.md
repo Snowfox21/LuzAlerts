@@ -126,9 +126,13 @@ Cómo se manda la foto (wa.me no adjunta archivos):
   navegador no comparte archivos: guarda la foto y abre `wa.me/595985853144?text=…`.
 - La foto que se manda es la **original** (sin tapar), porque la manda el propio usuario.
 
-> **Pendiente del dueño:** confirmar si 0985 853 144 es de la Municipalidad de Asunción.
-> Si lo es, la tarjeta sale solo con la avería dentro de Asunción; otras ciudades se
-> agregan con su número.
+**Dónde sale:** solo si la avería está **dentro de Asunción**. El 0985 853 144 es el
+número que la Municipalidad de Asunción habilitó para reportar árboles o ramas caídos en
+la vía pública de Asunción (Hoy, 08/10/2026; ABC, 02/05/2024). La prensa lo da como
+número de teléfono y no dice explícitamente que atienda WhatsApp: antes de publicar hay
+que probar que recibe mensajes. Si no los recibe, la tarjeta cambia a `Llamar al 0985 853
+144` (`tel:`) más `Copiar mensaje`. Otras ciudades se agregan con su propio número (por
+ejemplo, Ciudad del Este publicó el WhatsApp 0994 372 764 para árboles caídos).
 
 ### 6. Publicada en el mapa
 
