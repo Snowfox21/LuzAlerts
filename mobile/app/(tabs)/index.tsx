@@ -37,6 +37,15 @@ const SHEET_MAX_HEIGHT_RATIO = 0.6;
 const SIDE_SHEET_WIDTH_RATIO = 0.45;
 const SIDE_SHEET_MAX_WIDTH = 440;
 
+// Ícono de la leyenda: el mismo marcador del mapa (cuadrado con triángulo), en chico.
+function LegendIcon({ color, off = false }: { color: string; off?: boolean }) {
+    return (
+        <View style={[styles.legendIcon, { backgroundColor: color }, off && styles.legendIconOff]}>
+            <AlertTriangle size={8} color={DS.ink} strokeWidth={3} />
+        </View>
+    );
+}
+
 const ASUNCION: Region = {
     latitude: -25.2637,
     longitude: -57.5759,
@@ -418,11 +427,11 @@ export default function MapScreen() {
 
             <View style={[styles.legend, { bottom: tabBarHeight + 20 }]}>
                 <View style={styles.legendItem}>
-                    <View style={[styles.legendDot, { backgroundColor: DS.redLight }]} />
+                    <LegendIcon color={DS.redLight} />
                     <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Activo</Text>
                 </View>
                 <View style={styles.legendItem}>
-                    <View style={[styles.legendDot, { backgroundColor: DS.amber }]} />
+                    <LegendIcon color={DS.amber} />
                     <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Programado</Text>
                 </View>
                 {/* «Resuelto» es además el filtro de los resueltos */}
@@ -435,12 +444,12 @@ export default function MapScreen() {
                     accessibilityLabel="Mostrar cortes resueltos"
                     hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 >
-                    <View style={[styles.legendDot, showResolved ? { backgroundColor: DS.greenLight } : styles.legendDotOff]} />
+                    <LegendIcon color={DS.greenLight} off={!showResolved} />
                     <Text style={[styles.legendText, !showResolved && styles.legendTextOff]} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Resuelto</Text>
                     {showResolved ? <Eye size={12} color={DS.greenLight} /> : <EyeOff size={12} color={DS.textMuted} />}
                 </TouchableOpacity>
                 <View style={styles.legendItem}>
-                    <View style={[styles.legendDot, { backgroundColor: DS.violetLight }]} />
+                    <LegendIcon color={DS.violetLight} />
                     <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Vecinal</Text>
                 </View>
             </View>
@@ -570,11 +579,6 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 6,
     },
-    legendDot: {
-        width: 10,
-        height: 10,
-        borderRadius: 5,
-    },
     legendText: {
         color: DS.textMid,
         fontSize: 11,
@@ -591,10 +595,15 @@ const styles = StyleSheet.create({
     legendToggleOn: {
         borderColor: 'rgba(74,222,128,0.45)',
     },
-    legendDotOff: {
-        borderWidth: 1.5,
-        borderColor: DS.greenLight,
-        backgroundColor: 'transparent',
+    legendIcon: {
+        width: 13,
+        height: 13,
+        borderRadius: 3,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    legendIconOff: {
+        opacity: 0.4,
     },
     legendTextOff: {
         color: DS.textMuted,

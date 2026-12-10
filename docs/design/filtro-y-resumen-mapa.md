@@ -20,11 +20,16 @@ cambio en una pantalla se ve enseguida en la otra.
 ![Resueltos visibles](filtro-y-resumen-mapa/02-mapa-resueltos-visibles.png)
 
 - La leyenda sigue donde estaba (abajo a la izquierda, fondo `rgba(13,22,38,0.85)`,
-  radio 10), en este orden: Activo, Programado, **Resuelto**, Vecinal.
+  radio 10), en este orden: Activo, Programado, **Resuelto**, Vecinal (y Avería, cuando
+  exista: ver [`averia.md`](averia.md)).
+- Cada fila lleva **el mismo marcador del mapa en chico** (cuadrado de 13 px, radio 3,
+  con el triángulo de 8 px en `--ink`), en el color del estado. La avería usa su
+  propio marcador (cuadrado naranja `#FB923C` con rayo).
 - «Resuelto» es tocable (rol `switch`), con borde 1 px y radio 6:
-  - **Apagado** (por defecto): punto vacío con borde verde, texto `--text-muted`, ícono
-    ojo tachado 12 px, borde `#475569`. Los marcadores resueltos no se dibujan.
-  - **Prendido**: punto verde lleno, texto `--text-mid`, ícono ojo verde, borde
+  - **Apagado** (por defecto): marcador verde al 40 % de opacidad, texto
+    `--text-muted`, ícono ojo tachado 12 px, borde `#475569`. Los marcadores resueltos no
+    se dibujan.
+  - **Prendido**: marcador verde opaco, texto `--text-mid`, ícono ojo verde, borde
     `rgba(74,222,128,0.45)`. Se ven todos los resueltos.
 - Si se apaga con un resuelto abierto en la tarjeta de abajo, la tarjeta se cierra.
 
@@ -51,7 +56,9 @@ los lados (en horizontal, 360 px a la izquierda).
 - **Qué cuenta:** lo abierto a **menos de 2 km** del punto (`NEARBY_RADIUS_M`):
   - cortes de la ANDE **activos**;
   - cortes de la ANDE **programados**;
-  - **reportes de vecinos** abiertos.
+  - **reportes de vecinos** abiertos;
+  - **averías** publicadas (cuando exista la función; la píldora naranja `1 avería` solo
+    aparece si hay alguna).
   Los resueltos no cuentan, estén visibles o no.
 - **Por qué por radio:** la ANDE no siempre manda el barrio, o lo escribe distinto que
   el geocodificador; contar por nombre daría números falsos.
