@@ -76,7 +76,8 @@ Igual que el slide de zonas actual, más corto. `Agregar un lugar` / `Ahora no`.
 ANDE lo pedimos recién cuando armes un reclamo.» `Activar y empezar` / `Ahora no`.
 
 `Ahora no` no pide nada, y el mapa tampoco pide la ubicación al abrir (solo la usa si
-ya hay permiso). Se vuelve a pedir con «Centrar en mí».
+ya hay permiso). La ubicación se vuelve a pedir con «Centrar en mí»; las notificaciones,
+con la fila «Activar notificaciones» de Ajustes, que aparece mientras no estén permitidas.
 
 ## Novedades para quien ya usa la app
 
