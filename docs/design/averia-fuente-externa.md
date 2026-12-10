@@ -1,7 +1,7 @@
 # Averías y zonas afectadas de fuentes externas
 
 Fuente de verdad para lo que el scraper marca en el mapa a partir de notas de medios
-(ABC Color, La Nación, Hoy, IP Paraguay, ADN, Unicanal, RDN). Diseño: canvas
+(ABC Color, La Nación, Hoy, IP Paraguay, ADN, RDN). Diseño: canvas
 «LuzAlerts Screens», sección «Datos de fuentes externas (medios)»; aprobado por el dueño
 el 2026-12-10. Complementa [averia.md](averia.md) y [moderacion.md](moderacion.md).
 
