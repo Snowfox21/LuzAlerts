@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from geoalchemy2.functions import ST_Distance, ST_DWithin, ST_MakePoint, ST_SetSRID
 from geoalchemy2.types import Geography
-from sqlalchemy import and_, cast, func, select
+from sqlalchemy import and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -46,7 +46,13 @@ def visible_hazard_clause(now=None):
         HazardReport.status == HazardStatus.published,
         HazardReport.hidden_by_flags.is_(False),
         HazardReport.resolved_at.is_(None),
-        HazardReport.published_at > now - timedelta(hours=settings.HAZARD_AUTO_RESOLVE_HOURS),
+        or_(
+            and_(HazardReport.source == "user",
+                 HazardReport.published_at > now - timedelta(hours=settings.HAZARD_AUTO_RESOLVE_HOURS)),
+            and_(HazardReport.source == "media",
+                 func.coalesce(HazardReport.refreshed_at, HazardReport.published_at)
+                 > now - timedelta(hours=settings.HAZARD_MEDIA_HOURS)),
+        ),
     )
 
 
@@ -71,6 +77,12 @@ async def moderation_context(db: AsyncSession, hazard: HazardReport) -> dict:
             Outage.latitude.is_not(None), Outage.longitude.is_not(None),
         ).order_by("d").limit(1)
     )).scalar_one_or_none()
+    if hazard.user_id is None:
+        return {
+            "reports_within_300m": reports_near,
+            "nearest_active_ande_m": round(nearest) if nearest is not None else None,
+            "sender": {"alias": "Fuente externa", "published": 0, "rejected": 0},
+        }
     history = dict((await db.execute(
         select(HazardReport.status, func.count(HazardReport.id))
         .where(HazardReport.user_id == hazard.user_id, HazardReport.id != hazard.id)
@@ -88,6 +100,8 @@ async def moderation_context(db: AsyncSession, hazard: HazardReport) -> dict:
 
 
 async def notify_author(db: AsyncSession, hazard: HazardReport, title: str, body: str) -> None:
+    if hazard.user_id is None:  # de un medio: no hay a quién avisar
+        return
     user = await db.get(User, hazard.user_id)
     if user is None:
         return

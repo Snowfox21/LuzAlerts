@@ -8,7 +8,7 @@ from app.models import (
     MAX_TRACKED_PLACES, FeedbackMessage, HazardFlag, HazardReport, HazardSeen, OutageComment, Subscription, TrackedPlace, User,
     UserReport,
 )
-from app.photos import remove_media
+from app.photos import delete_photos
 from app.routers.feedback import _device_hash
 from app.schemas import TrackedPlaceCreate, TrackedPlaceOut, TrackedPlaceUpdate, UserCreate, UserOut
 from app.security import require_admin_key
@@ -116,7 +116,7 @@ async def delete_my_data(request: Request, device_id: str, db: AsyncSession = De
         await db.execute(delete(User).where(User.id == user.id))
     await db.commit()
     for original, public in photos:
-        remove_media(original, public)
+        delete_photos(original, public)
 
 
 async def _get_or_create_user(db: AsyncSession, device_id: str) -> User:

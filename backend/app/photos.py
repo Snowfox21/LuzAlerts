@@ -22,15 +22,6 @@ def media_path(rel: str) -> str:
     return os.path.join(settings.MEDIA_DIR, rel)
 
 
-def remove_media(*rels: str | None) -> None:
-    """Borra archivos de fotos; si alguno ya no está, sigue con los demás."""
-    for rel in rels:
-        if not rel:
-            continue
-        try:
-            os.remove(media_path(rel))
-        except FileNotFoundError:
-            pass
 
 
 def _detect_boxes(img: Image.Image) -> list[tuple[int, int, int, int]]:
@@ -115,8 +106,11 @@ def rebuild_public_photo(original: str, public: str, manual_boxes: list | None) 
     _save_jpeg(_blur(img, boxes), public)
 
 
-def delete_photos(*rels: str) -> None:
+def delete_photos(*rels: str | None) -> None:
+    """Borra archivos de fotos; los vacíos (averías sin foto) o ya borrados se saltean."""
     for rel in rels:
+        if not rel:
+            continue
         try:
             os.remove(media_path(rel))
         except FileNotFoundError:

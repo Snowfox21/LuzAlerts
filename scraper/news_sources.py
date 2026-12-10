@@ -27,6 +27,8 @@ from datetime import datetime, timedelta, timezone
 import feedparser
 import httpx
 
+from media_hazards import looks_relevant
+
 logger = logging.getLogger(__name__)
 
 _UA = (
@@ -95,6 +97,11 @@ def _is_outage_item(text: str) -> bool:
     return bool(_OUTAGE_RE.search(text) and _CONTEXT_RE.search(text))
 
 
+def _keep(text: str) -> bool:
+    """Cortes (para la redundancia con la ANDE) y averías o temporales (media_hazards)."""
+    return _is_outage_item(text) or looks_relevant(text)
+
+
 def _extract_location(text: str) -> str:
     m = _LOCATION_RE.search(text)
     return m.group(0) if m else ""
@@ -128,6 +135,7 @@ def _to_outage(outlet: str, title: str, summary: str, link: str, published: date
         "link": link,
         "published": published,
         "text": text,               # used by dedup/merge only
+        "is_outage": _is_outage_item(text),
     }
 
 
@@ -176,13 +184,103 @@ async def _parse_rss(outlet: str, url: str) -> list[dict]:
     for e in feed.entries:
         title = getattr(e, "title", "") or ""
         summary = re.sub(r"<[^>]+>", " ", getattr(e, "summary", "") or "")
-        if not _is_outage_item(f"{title}. {summary}"):
+        if not _keep(f"{title}. {summary}"):
             continue
         pub = _entry_datetime(e)
         if pub and pub < cutoff:
             continue
         out.append(_to_outage(outlet, title, summary, getattr(e, "link", ""), pub))
-    logger.info("RSS %s: %d outage-related items", outlet, len(out))
+    logger.info("RSS %s: %d outage/hazard-related items", outlet, len(out))
+    return out
+
+
+_SITEMAP_URL_RE = re.compile(r"<url>\s*<loc>\s*([^<\s]+)\s*</loc>(?:\s*<lastmod>\s*([^<\s]+)\s*</lastmod>)?", re.IGNORECASE)
+_URL_DATE_RE = re.compile(r"/(\d{4})/(\d{2})/(\d{2})/")
+# Slug sin tildes: alcanza con que nombre a la ANDE o a un corte para bajar la nota.
+_SLUG_HINT_RE = re.compile(
+    r"\b(ande|luz|energia|apagon|cortes?|suministro|interrupcion|"
+    r"cables?|postes?|columnas?|transformador|arbol|arboles|temporal|tormentas?|vendaval)\b"
+)
+_META_RE = re.compile(
+    r"<meta\s+[^>]*(?:property|name)=[\"'](og:title|og:description|description|article:published_time)[\"'][^>]*>",
+    re.IGNORECASE,
+)
+_CONTENT_RE = re.compile(r"content=[\"']([^\"']*)[\"']", re.IGNORECASE)
+
+
+def _sitemap_entries(xml: str) -> list[tuple[str, datetime | None]]:
+    """(url, fecha) del sitemap. La fecha sale de lastmod o, si falta, de /AAAA/MM/DD/."""
+    out = []
+    for loc, lastmod in _SITEMAP_URL_RE.findall(xml):
+        when = None
+        if lastmod:
+            try:
+                when = datetime.fromisoformat(lastmod.replace("Z", "+00:00"))
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=timezone.utc)
+            except ValueError:
+                when = None
+        if when is None:
+            m = _URL_DATE_RE.search(loc)
+            if m:
+                when = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)), tzinfo=timezone.utc)
+        out.append((loc, when))
+    return out
+
+
+def _slug_text(url: str) -> str:
+    slug = url.rstrip("/").rsplit("/", 1)[-1]
+    return slug.replace("-", " ").lower()
+
+
+def _article_meta(html: str) -> dict[str, str]:
+    import html as html_lib
+    meta: dict[str, str] = {}
+    for m in _META_RE.finditer(html):
+        c = _CONTENT_RE.search(m.group(0))
+        if c and m.group(1).lower() not in meta:
+            meta[m.group(1).lower()] = html_lib.unescape(c.group(1)).strip()
+    return meta
+
+
+async def _parse_sitemap(outlet: str, url: str) -> list[dict]:
+    """Medio sin RSS: notas recientes del sitemap cuyo slug parece de un corte."""
+    async with httpx.AsyncClient(
+        timeout=15.0, follow_redirects=True, headers={"User-Agent": _UA, "Accept": _XML_ACCEPT},
+    ) as client:
+        content = await _fetch(client, f"Sitemap {outlet}", url)
+        if content is None:
+            return []
+        cutoff = datetime.now(timezone.utc) - timedelta(days=_MAX_AGE_DAYS)
+        candidates = [
+            (loc, when) for loc, when in _sitemap_entries(content.decode("utf-8", "replace"))
+            if (when is None or when >= cutoff) and _SLUG_HINT_RE.search(_slug_text(loc))
+        ][:_SITEMAP_MAX_ARTICLES]
+
+        out: list[dict] = []
+        for loc, when in candidates:
+            page = await _fetch(client, f"Nota {outlet}", loc)
+            if page is None:
+                continue
+            meta = _article_meta(page.decode("utf-8", "replace"))
+            title = meta.get("og:title") or _slug_text(loc).capitalize()
+            summary = meta.get("og:description") or meta.get("description") or ""
+            if not _keep(f"{title}. {summary}"):
+                continue
+            published = when
+            if meta.get("article:published_time"):
+                try:
+                    published = datetime.fromisoformat(meta["article:published_time"].replace("Z", "+00:00"))
+                except ValueError:
+                    pass
+            if published is not None and published.tzinfo is None:
+                published = published.replace(tzinfo=timezone.utc)
+            # lastmod cambia si editan una nota vieja: la edad se mide con la fecha
+            # de publicación real, y si no se sabe, la nota no entra.
+            if published is None or published < cutoff:
+                continue
+            out.append(_to_outage(outlet, title, summary, loc, published))
+    logger.info("Sitemap %s: %d outage-related items (%d candidates)", outlet, len(out), len(candidates))
     return out
 
 
@@ -285,8 +383,8 @@ def _news_signature(item: dict) -> tuple:
     return (date_key, item.get("zona", "").lower())
 
 
-async def fetch_news_outages() -> list[dict]:
-    """Fetches every media source, filters to outage items, dedups across outlets.
+async def fetch_news_items() -> list[dict]:
+    """Todas las notas que interesan (cortes, averías, temporales), sin deduplicar.
 
     All sources are fetched concurrently. Any single source failing is logged and
     skipped — never breaks the batch.
@@ -301,6 +399,14 @@ async def fetch_news_outages() -> list[dict]:
             logger.warning("A news source raised: %s", r)
             continue
         items.extend(r)
+    return items
+
+
+async def fetch_news_outages(items: list[dict] | None = None) -> list[dict]:
+    """Las notas de cortes, deduplicadas entre medios. Sin `items`, las baja."""
+    if items is None:
+        items = await fetch_news_items()
+    items = [it for it in items if it.get("is_outage", True)]
 
     # Dedup the same story reported by several outlets. Keep the first (source order
     # above is roughly by authority: IP Paraguay ~ official wording first).

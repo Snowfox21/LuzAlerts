@@ -14,7 +14,8 @@ ANDE_FALLBACK_PROXY = os.environ.get("ANDE_FALLBACK_PROXY") or None
 
 from config import sys # Trigger import of backend path
 from ande_parser import parse_outages
-from news_sources import fetch_news_outages, merge_with_ande
+from media_hazards import save_media_hazards
+from news_sources import fetch_news_items, fetch_news_outages, merge_with_ande
 from processor import (
     auto_resolve_expired_reports,
     cleanup_old_data,
@@ -62,8 +63,16 @@ async def run_scraper():
         # 2. Fetch outages reported by Paraguayan news outlets (RSS). Redundancy:
         #    surfaces outages that ANDE missed or is down for. merge_with_ande drops
         #    media stories ANDE already covers and keeps only the media-only ones.
-        news_outages = await fetch_news_outages()
+        news_items = await fetch_news_items()
+        news_outages = await fetch_news_outages(news_items)
         all_outages = merge_with_ande(raw_outages, news_outages)
+
+        # 2b. Averías y zonas afectadas de los medios (docs/design/averia-fuente-externa.md).
+        #     Un error acá no frena la carga de cortes.
+        try:
+            await save_media_hazards(news_items)
+        except Exception as e:
+            logger.warning(f"Averías de medios: {e}", exc_info=True)
 
         # 3. Normalize, geocode, and save all to DB
         process_stats = await normalize_and_save_outages(all_outages)

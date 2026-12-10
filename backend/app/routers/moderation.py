@@ -150,7 +150,8 @@ async def _mod_out(db: AsyncSession, h: HazardReport) -> ModHazardOut:
         .where(HazardFlag.hazard_id == h.id, HazardFlag.resolved_at.is_(None))
         .group_by(HazardFlag.reason))).all())
     base = to_out(h).model_dump()
-    base["photo_url"] = f"{settings.PUBLIC_BASE_URL}/moderation/hazards/{h.id}/photo"
+    if h.photo_public:
+        base["photo_url"] = f"{settings.PUBLIC_BASE_URL}/moderation/hazards/{h.id}/photo"
     return ModHazardOut(
         **base, status=h.status, accuracy_m=h.accuracy_m, taken_at=utc_iso(h.taken_at),
         created_at=utc_iso(h.created_at), reject_reason=h.reject_reason,
@@ -172,7 +173,10 @@ async def list_for_moderation(
     elif status == "flagged":
         q = q.where(_in_flagged_queue()).order_by(HazardReport.published_at.desc())
     else:
-        q = q.where(HazardReport.status == HazardStatus(status)).order_by(HazardReport.reviewed_at.desc()).limit(100)
+        # Lo de los medios no pasa por revisión: se ordena por su última mención.
+        q = q.where(HazardReport.status == HazardStatus(status)).order_by(
+            func.coalesce(HazardReport.refreshed_at, HazardReport.reviewed_at, HazardReport.published_at).desc()
+        ).limit(100)
     rows = (await db.execute(q)).scalars().all()
     return [await _mod_out(db, h) for h in rows]
 
@@ -198,6 +202,8 @@ async def moderation_photo(
 ):
     h = await _get(db, hazard_id)
     path = h.photo_original if variant == "original" else h.photo_public
+    if not path:
+        raise HTTPException(status_code=404, detail="Esta avería no tiene foto")
     return FileResponse(media_path(path), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
@@ -258,9 +264,25 @@ async def edit(hazard_id: int, body: PatchBody, session: ModerationSession = Dep
         for b in body.blur_boxes:
             if len(b) != 4 or not all(0 <= v <= 1 for v in b):
                 raise HTTPException(status_code=422, detail="Cada zona es [x, y, ancho, alto] entre 0 y 1.")
+        if not h.photo_original:
+            raise HTTPException(status_code=422, detail="Esta avería no tiene foto.")
         h.blur_boxes = body.blur_boxes
         rebuild_public_photo(h.photo_original, h.photo_public, h.blur_boxes)
         _log(db, session, "blur", h.id, str(len(body.blur_boxes)))
+    await db.commit()
+    return await _mod_out(db, h)
+
+
+@router.post("/hazards/{hazard_id}/remove", response_model=ModHazardOut)
+async def remove(hazard_id: int, session: ModerationSession = Depends(require_moderator), db: AsyncSession = Depends(get_db)):
+    """«Quitar del mapa» una publicada (p. ej. algo de los medios que está mal)."""
+    h = await _get(db, hazard_id)
+    if h.status != HazardStatus.published:
+        raise HTTPException(status_code=409, detail="No está publicada.")
+    h.status, h.reviewed_at, h.reviewed_by = HazardStatus.removed, utcnow(), session.email
+    await db.execute(update(HazardFlag).where(HazardFlag.hazard_id == h.id, HazardFlag.resolved_at.is_(None))
+                     .values(resolved_at=utcnow()))
+    _log(db, session, "remove", h.id)
     await db.commit()
     return await _mod_out(db, h)
 
@@ -280,7 +302,7 @@ async def resolve_flags(hazard_id: int, body: FlagsBody, session: ModerationSess
     h.hidden_by_flags = False
     if body.action == "remove":
         h.status = HazardStatus.removed
-    elif body.action == "remove_photo":
+    elif body.action == "remove_photo" and h.photo_public:
         from PIL import Image
         Image.new("RGB", (800, 600), (30, 41, 59)).save(media_path(h.photo_public), "JPEG")
     _log(db, session, f"flags_{body.action}", h.id)

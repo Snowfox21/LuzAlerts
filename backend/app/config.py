@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     # Carpeta de las fotos (volumen compartido entre backend y scraper).
     MEDIA_DIR: str = "/data/media"
     # Una avería publicada sale del mapa a las tantas horas, como los reportes.
+    # Lo de los medios vive menos: se va si ninguna nota nueva lo menciona en este tiempo.
+    HAZARD_MEDIA_HOURS: int = 24
     HAZARD_AUTO_RESOLVE_HOURS: int = 96
     HAZARD_MAX_PER_HOUR: int = 3
     HAZARD_MAX_PHOTO_MB: int = 10
