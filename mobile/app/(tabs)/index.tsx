@@ -703,6 +703,8 @@ export default function MapScreen() {
                     <View style={styles.handle} />
                     <ScrollView style={styles.sheetBody} contentContainerStyle={styles.hazardSheetBody} bounces={false}>
                         <HazardCard
+                            // Una tarjeta por avería: el «lo veo» que termina tarde no marca otra.
+                            key={selectedHazard.id}
                             hazard={selectedHazard}
                             onChange={updated => {
                                 // La respuesta puede llegar después de elegir otra cosa:

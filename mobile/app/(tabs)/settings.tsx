@@ -28,6 +28,7 @@ import { getInstalledVersionName, UpdateManifest } from '../../src/update/manife
 import { UpdateSheet } from '../../src/update/UpdateSheet';
 import { SELF_UPDATE_ENABLED } from '../../src/update/distribution';
 import { WebPushRow } from '../../src/push/WebPushRow';
+import { NativePushRow } from '../../src/push/NativePushRow';
 import { disableWebPush } from '../../src/push/webPush';
 import { getNis, NIS_KEY, setNis } from '../../src/ande/nis';
 import { forgetCorroborationPoints } from '../../src/ande/corroborationPoint';
@@ -302,7 +303,7 @@ export default function SettingsScreen() {
                 <SettingSection title="Notificaciones">
                     {/* PWA (iOS): включение Web Push только по тапу — iOS не
                         дает спросить разрешение без жеста пользователя. */}
-                    {Platform.OS === 'web' && <WebPushRow />}
+                    {Platform.OS === 'web' ? <WebPushRow /> : <NativePushRow />}
                     <SettingRow
                         icon={<Bell size={20} color={DS.amber} />}
                         label="Alertas de cortes"
