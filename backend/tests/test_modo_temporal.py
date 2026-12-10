@@ -212,3 +212,25 @@ async def test_storm_and_restoration_in_same_run(client):
 async def test_hay_luz_has_no_share_page(client, db, mock_geocoder):
     _, hay = await _new_report(client, "share", kind="hay_luz", lat=-25.33, lon=-57.72)
     assert (await client.get(f"/r/{hay['share_code']}")).status_code == 404
+
+
+async def test_city_green_not_merged_into_barrio_green(client):
+    CENTERS["barrio Catedral, Asunción, Paraguay"] = (-25.2830, -57.6340)  # a metros del centro
+    await save_media_hazards([STORM], geocode=fake_geocode, now=NOW)
+    await save_media_hazards([_item("ANDE repuso el servicio en Catedral", hours_ago=2)], geocode=fake_geocode, now=NOW)
+    await save_media_hazards([_item("En Asunción la ANDE ya normalizó el servicio", outlet="Hoy", hours_ago=1)], geocode=fake_geocode, now=NOW)
+    scopes = sorted((g.barrio or "-", g.radius_m) for g in await _media("power"))
+    assert scopes == [("-", 6000), ("Catedral", 1200)]
+
+
+async def test_corroborating_expired_report_does_not_revive(client, db, mock_geocoder):
+    _, rep = await _new_report(client, "rev", lat=-25.45, lon=-57.85)
+    rid = rep["id"]
+    await db.execute(update(UserReport).where(UserReport.id == rid).values(created_at=NOW - timedelta(hours=13), last_confirmed_at=None))
+    await db.commit()
+    dev2 = "device-temporal-rev2"
+    await client.post("/users/", json={"device_id": dev2})
+    await client.post(f"/reports/{rid}/corroborate", json={"device_id": dev2, "latitude": -25.4501, "longitude": -57.8501})
+    db.expire_all()
+    row = (await db.execute(select(UserReport).where(UserReport.id == rid))).scalar_one()
+    assert row.last_confirmed_at is None

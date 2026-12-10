@@ -213,7 +213,9 @@ async def corroborate_report(
     from math import asin, cos, radians, sin, sqrt
     dlat, dlon = radians(target.latitude - lat), radians(target.longitude - lon)
     a = sin(dlat / 2) ** 2 + cos(radians(lat)) * cos(radians(target.latitude)) * sin(dlon / 2) ** 2
-    if 6371000 * 2 * asin(sqrt(a)) <= CONFIRM_RADIUS_M.get(target.kind or "sin_luz", 1500):
+    # Uno ya vencido (aunque el mantenimiento todavía no lo cerró) no revive.
+    apply_auto_resolution(target)
+    if target.resolved_at is None and 6371000 * 2 * asin(sqrt(a)) <= CONFIRM_RADIUS_M.get(target.kind or "sin_luz", 1500):
         target.last_confirmed_at = utcnow_naive()
         await db.commit()
     await refresh_nearby_reports(db, own_report)

@@ -396,6 +396,11 @@ async def save_media_hazards(items: list[dict], geocode=None, now: datetime | No
                 )
                 if c["kind"] == "point":
                     q = q.where(HazardReport.category == HazardCategory(c["category"]))
+                elif c["kind"] == "power":
+                    # Barrio y ciudad entera no se mezclan: un barrio verde cerca del centro
+                    # no es la reposición de toda la ciudad.
+                    q = q.where(HazardReport.barrio.isnot(None)) if c.get("barrio") else \
+                        q.where(HazardReport.barrio.is_(None), HazardReport.city == c["city"])
                 existing = (await session.execute(q.limit(1))).scalar_one_or_none()
                 # Otra nota sobre algo que la moderación ya quitó en el mismo lugar:
                 # tampoco se vuelve a publicar.
