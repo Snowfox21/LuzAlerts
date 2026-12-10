@@ -8,7 +8,10 @@ per requirement, surface any outage that appears in the media but is NOT already
 in ANDE's own feed — so a gap, a miss, or a full outage on ande.gov.py never
 blinds the app.
 
-All six endpoints were verified reachable from the datacenter IP with no WAF and
+RDN (rdn.com.py) has no RSS: it is read from its post sitemap instead, see
+SITEMAP_SOURCES below.
+
+The six RSS endpoints were verified reachable from the datacenter IP with no WAF and
 expose dated RSS (parsed with feedparser).
 
 Media-sourced outages are stored as OutageSource.twitter (the existing
@@ -43,6 +46,17 @@ RSS_SOURCES: list[tuple[str, str]] = [
     ("ADN Digital", "https://www.adndigital.com.py/feed/"),
     ("Unicanal", "https://unicanal.com.py/feed/"),
 ]
+
+# Medios sin RSS: se leen del sitemap de notas (las más nuevas primero, con fecha).
+# Del sitemap solo sale la URL; el título y la bajada se toman de las meta og: de
+# la nota, y solo para las URL cuyo slug ya parece de un corte.
+# RDN: agregado el 2026-12-10 a pedido del dueño; robots.txt permite / (salvo
+# /wp-json y URLs con «?»). Alcance desde la IP del VPS: sin verificar todavía.
+SITEMAP_SOURCES: list[tuple[str, str]] = [
+    ("RDN", "https://www.rdn.com.py/sitemap-posts-1.xml"),
+]
+# Cuántas notas candidatas por medio se bajan como mucho en cada corrida.
+_SITEMAP_MAX_ARTICLES = 12
 
 # Only keep items that look like an outage AND are tied to ANDE / a scheduled work,
 # to filter out unrelated national news that merely contains one keyword.
@@ -117,34 +131,39 @@ def _to_outage(outlet: str, title: str, summary: str, link: str, published: date
     }
 
 
+_XML_ACCEPT = "application/rss+xml, application/xml, text/xml, */*"
+
+
+async def _fetch(client: httpx.AsyncClient, outlet: str, url: str) -> bytes | None:
+    """GET con 3 intentos; None si no se pudo (el error queda en el log)."""
+    for attempt in range(3):
+        try:
+            resp = await client.get(url)
+            # Arc-hosted feeds (ABC, La Nación) rate-limit bursts with 429;
+            # a short backoff clears it (production polls only every 4h anyway).
+            if resp.status_code == 429:
+                await asyncio.sleep(3 * (attempt + 1))
+                continue
+            resp.raise_for_status()
+            return resp.content
+        except Exception as e:
+            if attempt == 2:
+                logger.warning("%s (%s) fetch failed: %s", outlet, url, e)
+                return None
+            await asyncio.sleep(2)
+    logger.warning("%s (%s): giving up after retries (rate-limited?)", outlet, url)
+    return None
+
+
 async def _parse_rss(outlet: str, url: str) -> list[dict]:
     # Fetch the feed ourselves with a browser UA and an explicit XML Accept header:
     # some CDNs (Arc Publishing — ABC, La Nación) serve an HTML page instead of the
     # feed unless the client asks for XML, which feedparser's own fetcher doesn't.
-    content = None
     async with httpx.AsyncClient(
-        timeout=15.0,
-        follow_redirects=True,
-        headers={"User-Agent": _UA, "Accept": "application/rss+xml, application/xml, text/xml, */*"},
+        timeout=15.0, follow_redirects=True, headers={"User-Agent": _UA, "Accept": _XML_ACCEPT},
     ) as client:
-        for attempt in range(3):
-            try:
-                resp = await client.get(url)
-                # Arc-hosted feeds (ABC, La Nación) rate-limit bursts with 429;
-                # a short backoff clears it (production polls only every 4h anyway).
-                if resp.status_code == 429:
-                    await asyncio.sleep(3 * (attempt + 1))
-                    continue
-                resp.raise_for_status()
-                content = resp.content
-                break
-            except Exception as e:
-                if attempt == 2:
-                    logger.warning("RSS %s (%s) fetch failed: %s", outlet, url, e)
-                    return []
-                await asyncio.sleep(2)
+        content = await _fetch(client, f"RSS {outlet}", url)
     if content is None:
-        logger.warning("RSS %s (%s): giving up after retries (rate-limited?)", outlet, url)
         return []
 
     feed = feedparser.parse(content)
@@ -167,6 +186,87 @@ async def _parse_rss(outlet: str, url: str) -> list[dict]:
     return out
 
 
+_SITEMAP_URL_RE = re.compile(r"<url>\s*<loc>\s*([^<\s]+)\s*</loc>(?:\s*<lastmod>\s*([^<\s]+)\s*</lastmod>)?", re.IGNORECASE)
+_URL_DATE_RE = re.compile(r"/(\d{4})/(\d{2})/(\d{2})/")
+# Slug sin tildes: alcanza con que nombre a la ANDE o a un corte para bajar la nota.
+_SLUG_HINT_RE = re.compile(r"\b(ande|luz|energia|apagon|cortes?|suministro|interrupcion)\b")
+_META_RE = re.compile(
+    r"<meta\s+[^>]*(?:property|name)=[\"'](og:title|og:description|description|article:published_time)[\"'][^>]*>",
+    re.IGNORECASE,
+)
+_CONTENT_RE = re.compile(r"content=[\"']([^\"']*)[\"']", re.IGNORECASE)
+
+
+def _sitemap_entries(xml: str) -> list[tuple[str, datetime | None]]:
+    """(url, fecha) del sitemap. La fecha sale de lastmod o, si falta, de /AAAA/MM/DD/."""
+    out = []
+    for loc, lastmod in _SITEMAP_URL_RE.findall(xml):
+        when = None
+        if lastmod:
+            try:
+                when = datetime.fromisoformat(lastmod.replace("Z", "+00:00"))
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=timezone.utc)
+            except ValueError:
+                when = None
+        if when is None:
+            m = _URL_DATE_RE.search(loc)
+            if m:
+                when = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)), tzinfo=timezone.utc)
+        out.append((loc, when))
+    return out
+
+
+def _slug_text(url: str) -> str:
+    slug = url.rstrip("/").rsplit("/", 1)[-1]
+    return slug.replace("-", " ").lower()
+
+
+def _article_meta(html: str) -> dict[str, str]:
+    import html as html_lib
+    meta: dict[str, str] = {}
+    for m in _META_RE.finditer(html):
+        c = _CONTENT_RE.search(m.group(0))
+        if c and m.group(1).lower() not in meta:
+            meta[m.group(1).lower()] = html_lib.unescape(c.group(1)).strip()
+    return meta
+
+
+async def _parse_sitemap(outlet: str, url: str) -> list[dict]:
+    """Medio sin RSS: notas recientes del sitemap cuyo slug parece de un corte."""
+    async with httpx.AsyncClient(
+        timeout=15.0, follow_redirects=True, headers={"User-Agent": _UA, "Accept": _XML_ACCEPT},
+    ) as client:
+        content = await _fetch(client, f"Sitemap {outlet}", url)
+        if content is None:
+            return []
+        cutoff = datetime.now(timezone.utc) - timedelta(days=_MAX_AGE_DAYS)
+        candidates = [
+            (loc, when) for loc, when in _sitemap_entries(content.decode("utf-8", "replace"))
+            if (when is None or when >= cutoff) and _SLUG_HINT_RE.search(_slug_text(loc))
+        ][:_SITEMAP_MAX_ARTICLES]
+
+        out: list[dict] = []
+        for loc, when in candidates:
+            page = await _fetch(client, f"Nota {outlet}", loc)
+            if page is None:
+                continue
+            meta = _article_meta(page.decode("utf-8", "replace"))
+            title = meta.get("og:title") or _slug_text(loc).capitalize()
+            summary = meta.get("og:description") or meta.get("description") or ""
+            if not _is_outage_item(f"{title}. {summary}"):
+                continue
+            published = when
+            if meta.get("article:published_time"):
+                try:
+                    published = datetime.fromisoformat(meta["article:published_time"].replace("Z", "+00:00"))
+                except ValueError:
+                    pass
+            out.append(_to_outage(outlet, title, summary, loc, published))
+    logger.info("Sitemap %s: %d outage-related items (%d candidates)", outlet, len(out), len(candidates))
+    return out
+
+
 def _news_signature(item: dict) -> tuple:
     """Coarse identity of a media story for cross-outlet dedup: outage date (if the
     text names one) or publish date, plus the first location token."""
@@ -186,6 +286,7 @@ async def fetch_news_outages() -> list[dict]:
     skipped — never breaks the batch.
     """
     tasks = [_parse_rss(name, url) for name, url in RSS_SOURCES]
+    tasks += [_parse_sitemap(name, url) for name, url in SITEMAP_SOURCES]
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
     items: list[dict] = []
