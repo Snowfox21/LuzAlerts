@@ -8,6 +8,11 @@ moderación está en [`moderacion.md`](moderacion.md).
 
 Las fotos de las capturas son **ilustraciones de ejemplo**; en la app va la foto que
 saca el usuario. En el canvas hay dos ilustraciones por escena y se elige una al azar.
+Lo mismo en la app (`mobile/src/hazards/examples.ts`): una de dos por escena en cada
+arranque. Cada ilustración tiene un **foco** (la chispa del cable en el piso, el tronco)
+y se recorta alrededor de él, nunca desde abajo: en el canvas con `object-position`; en la
+app, con archivos ya recortados en 3:2 (miniaturas, cámara) y 3:1 (franjas del onboarding
+y de novedades).
 
 ## Reglas
 
