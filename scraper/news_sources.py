@@ -273,6 +273,12 @@ async def _parse_sitemap(outlet: str, url: str) -> list[dict]:
                     published = datetime.fromisoformat(meta["article:published_time"].replace("Z", "+00:00"))
                 except ValueError:
                     pass
+            if published is not None and published.tzinfo is None:
+                published = published.replace(tzinfo=timezone.utc)
+            # lastmod cambia si editan una nota vieja: la edad se mide con la fecha
+            # de publicación real, y si no se sabe, la nota no entra.
+            if published is None or published < cutoff:
+                continue
             out.append(_to_outage(outlet, title, summary, loc, published))
     logger.info("Sitemap %s: %d outage-related items (%d candidates)", outlet, len(out), len(candidates))
     return out
