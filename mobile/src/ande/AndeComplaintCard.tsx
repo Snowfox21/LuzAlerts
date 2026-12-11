@@ -16,6 +16,7 @@ import {
 } from './claimMessage';
 import { getNis, setNis } from './nis';
 import { NisField } from './NisField';
+import { currentLanguage, useTranslation } from '../i18n';
 
 const COPIED_MS = 2500;
 
@@ -37,6 +38,8 @@ export function AndeComplaintCard({ report, defaultScope }: {
     const [scope, setScope] = useState<ClaimScope>(defaultScope);
     const [copied, setCopied] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const { t } = useTranslation();
 
     useFocusEffect(useCallback(() => {
         getNis().then(setNisState);
@@ -74,12 +77,13 @@ export function AndeComplaintCard({ report, defaultScope }: {
                 <View style={styles.titleIcon}>
                     <Megaphone size={18} color={DS.amber} />
                 </View>
-                <Text style={styles.title}>Reclamo para ANDE</Text>
+                <Text style={styles.title}>{t('ande.title')}</Text>
             </View>
 
             <Text style={styles.lead}>
-                Escribile a ANDE por WhatsApp al <Text style={styles.strong}>{ANDE_WHATSAPP_DISPLAY}</Text> o llamá al{' '}
-                <Text style={styles.strong}>{ANDE_PHONE_DISPLAY}</Text>. Por WhatsApp, cuando te atienda un operador, pegá este mensaje.
+                {t('ande.leadA')}<Text style={styles.strong}>{ANDE_WHATSAPP_DISPLAY}</Text>{t('ande.leadB')}
+                <Text style={styles.strong}>{ANDE_PHONE_DISPLAY}</Text>{t('ande.leadC')}
+                {currentLanguage() !== 'es' ? ` ${t('ande.messageInSpanish')}` : ''}
             </Text>
 
             <View style={styles.segment} accessibilityRole="radiogroup">
@@ -99,7 +103,7 @@ export function AndeComplaintCard({ report, defaultScope }: {
                                 ? <TwoHouses color={color} />
                                 : <House size={16} color={color} strokeWidth={2.2} />}
                             <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                                {option === 'block' ? 'Toda la cuadra' : 'Solo mi casa'}
+                                {option === 'block' ? t('ande.wholeBlock') : t('ande.justMyHouse')}
                             </Text>
                         </TouchableOpacity>
                     );
@@ -109,7 +113,7 @@ export function AndeComplaintCard({ report, defaultScope }: {
             {askNis ? (
                 <View style={styles.nisAsk}>
                     <Text style={styles.nisAskText}>
-                        <Text style={styles.strong}>ANDE pide el NIS para los reclamos.</Text> Agregalo y queda guardado en Ajustes.
+                        <Text style={styles.strong}>{t('ande.nisAskBold')}</Text>{t('ande.nisAsk')}
                     </Text>
                     <NisField value={draft} onChange={setDraft} onSave={saveNis} />
                 </View>
@@ -122,9 +126,9 @@ export function AndeComplaintCard({ report, defaultScope }: {
             <View style={styles.actions}>
                 <TouchableOpacity activeOpacity={0.85} style={styles.primary} onPress={openWhatsApp} accessibilityRole="button">
                     <MessageCircle size={20} color={DS.ink} />
-                    <Text style={styles.primaryText}>Escribir por WhatsApp</Text>
+                    <Text style={styles.primaryText}>{t('ande.writeWhatsApp')}</Text>
                 </TouchableOpacity>
-                <Text style={styles.note}>Al abrir el chat copiamos el mensaje para que lo pegues.</Text>
+                <Text style={styles.note}>{t('ande.copyNote')}</Text>
             </View>
 
             <TouchableOpacity
@@ -134,7 +138,7 @@ export function AndeComplaintCard({ report, defaultScope }: {
                 accessibilityRole="button"
             >
                 <Phone size={18} color={DS.text} />
-                <Text style={styles.secondaryText}>Llamar al {ANDE_PHONE_DISPLAY}</Text>
+                <Text style={styles.secondaryText}>{t('ande.call', { phone: ANDE_PHONE_DISPLAY })}</Text>
             </TouchableOpacity>
 
             <View style={styles.smallRow}>
@@ -146,7 +150,7 @@ export function AndeComplaintCard({ report, defaultScope }: {
                 >
                     {copied ? <Check size={16} color={DS.greenLight} /> : <Copy size={16} color={DS.textMid} />}
                     <Text style={[styles.smallText, copied && styles.smallTextCopied]}>
-                        {copied ? 'Copiado' : 'Copiar mensaje'}
+                        {copied ? t('newHazard.copied') : t('newHazard.copyMessage')}
                     </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -156,11 +160,11 @@ export function AndeComplaintCard({ report, defaultScope }: {
                     accessibilityRole="button"
                 >
                     <Share2 size={16} color={DS.textMid} />
-                    <Text style={styles.smallText}>Compartir</Text>
+                    <Text style={styles.smallText}>{t('common.share')}</Text>
                 </TouchableOpacity>
             </View>
 
-            <Text style={styles.note}>LuzAlerts no está afiliado a la ANDE.</Text>
+            <Text style={styles.note}>{t('ande.notAffiliated')}</Text>
         </View>
     );
 }

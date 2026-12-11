@@ -64,7 +64,7 @@ async def test_notify_sends_web_push_and_drops_expired(db, pwa_users, fake_webpu
     endpoints = sorted(c[0]["endpoint"] for c in fake_webpush)
     assert endpoints == ["https://web.push.apple.com/gone", "https://web.push.apple.com/ok"]
     payload = fake_webpush[0][1]
-    assert payload["title"] == notifications.DEFAULT_PUSH_TITLE
+    assert payload["title"] == notifications.DEFAULT_PUSH_TITLE("es")
     assert payload["body"] == "Corte en Villa Morra"
     assert payload["data"] == {"lat": -25.2637, "lon": -57.5759}
     assert fake_webpush[0][2] == {"sub": settings.VAPID_SUBJECT}

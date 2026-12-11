@@ -33,7 +33,9 @@ import { disableWebPush } from '../../src/push/webPush';
 import { getNis, NIS_KEY, setNis } from '../../src/ande/nis';
 import { forgetCorroborationPoints } from '../../src/ande/corroborationPoint';
 import { NisField } from '../../src/ande/NisField';
+import { LanguagePicker } from '../../src/i18n/LanguagePicker';
 import { fetchCounts, forgetSession, getModToken, isUnauthorized } from '../../src/moderation/api';
+import { useTranslation } from '../../src/i18n';
 
 // Entrada oculta a la moderación (docs/design/moderacion.md): 7 toques
 // seguidos en la versión, sin pista. La seguridad la pone el servidor.
@@ -67,6 +69,7 @@ const LEGACY_ZONE_LABEL_KEY = '@luzalerts_zone_label';
 const LOCAL_DATA_KEYS = [PREFS_KEY, HOME_ZONE_KEY, LEGACY_ZONE_LABEL_KEY, '@luzalerts_my_reports', '@luzalerts_corroborated_reports', NIS_KEY];
 
 export default function SettingsScreen() {
+    const { t } = useTranslation();
     const [prefs, setPrefs] = useState<NotifyPrefs>(DEFAULT_PREFS);
     const [zoneLabel, setZoneLabel] = useState<string | null>(null);
     const [editingZone, setEditingZone] = useState(false);
@@ -81,7 +84,7 @@ export default function SettingsScreen() {
     const modTaps = useRef<number[]>([]);
     const onVersionTap = () => {
         const now = Date.now();
-        modTaps.current = [...modTaps.current.filter(t => now - t < MOD_TAP_WINDOW_MS), now];
+        modTaps.current = [...modTaps.current.filter(stamp => now - stamp < MOD_TAP_WINDOW_MS), now];
         if (modTaps.current.length >= MOD_TAPS) {
             modTaps.current = [];
             router.push('/moderacion');
@@ -125,7 +128,7 @@ export default function SettingsScreen() {
             if (cached) setPrefs({ ...DEFAULT_PREFS, ...JSON.parse(cached) });
             const home = await getHomeZone();
             setZoneLabel(home
-                ? home.label ?? (home.manual ? 'Zona elegida' : 'Tu ubicación actual')
+                ? home.label ?? (home.manual ? t('settings.chosenZone') : t('common.yourCurrentLocation'))
                 : await AsyncStorage.getItem(LEGACY_ZONE_LABEL_KEY));
         } catch {}
         try {
@@ -163,7 +166,7 @@ export default function SettingsScreen() {
             AsyncStorage.setItem(PREFS_KEY, JSON.stringify(next)).catch(() => {});
         } catch {
             setPrefs(previous);
-            Alert.alert('Sin conexión', 'No pudimos guardar el ajuste. Probá de nuevo.');
+            Alert.alert(t('common.offline'), t('settings.saveFailed'));
         }
     };
 
@@ -186,9 +189,9 @@ export default function SettingsScreen() {
             setEditingNis(false);
             const newId = await getOrCreateDeviceId();
             setDeviceId(newId.slice(0, 8).toUpperCase());
-            Alert.alert('Datos eliminados', 'Borramos tus reportes, lugares, comentarios y ajustes del servidor.');
+            Alert.alert(t('settings.dataDeletedTitle'), t('settings.dataDeletedBody'));
         } catch {
-            Alert.alert('Error', 'No se pudieron eliminar tus datos. Probá de nuevo.');
+            Alert.alert(t('common.error'), t('settings.deleteFailed'));
         } finally {
             setDeletingData(false);
         }
@@ -197,11 +200,11 @@ export default function SettingsScreen() {
     const confirmEraseMyData = () => {
         if (deletingData) return;
         Alert.alert(
-            '¿Eliminar mis datos?',
-            'Se borrarán tus reportes, lugares, comentarios y ajustes. No se puede deshacer.',
+            t('settings.deleteConfirmTitle'),
+            t('settings.deleteConfirmBody'),
             [
-                { text: 'Cancelar', style: 'cancel' },
-                { text: 'Eliminar', style: 'destructive', onPress: eraseMyData },
+                { text: t('common.cancel'), style: 'cancel' },
+                { text: t('settings.delete'), style: 'destructive', onPress: eraseMyData },
             ],
         );
     };
@@ -218,10 +221,10 @@ export default function SettingsScreen() {
             if (result) {
                 setUpdate(result.manifest);
             } else {
-                Alert.alert('Todo al día', 'Ya tenés la última versión de LuzAlerts.');
+                Alert.alert(t('settings.upToDateTitle'), t('settings.upToDateBody'));
             }
         } catch {
-            Alert.alert('Sin conexión', 'No pudimos verificar si hay una nueva versión.');
+            Alert.alert(t('common.offline'), t('settings.updateCheckFailed'));
         } finally {
             setCheckingUpdate(false);
         }
@@ -229,7 +232,7 @@ export default function SettingsScreen() {
 
     return (
         <KeyboardAvoidingView style={sharedStyles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <ScreenHeader title="Ajustes" narrow />
+            <ScreenHeader title={t('settings.title')} narrow />
             <ScrollView contentContainerStyle={[styles.content, contentColumn]} keyboardShouldPersistTaps="handled" scrollEnabled={!draggingRadius}>
                 {/* Первым блоком: "где я получаю avisos" — главное, что человек
                     настраивает, особенно если следит за домом родных. */}
@@ -250,12 +253,12 @@ export default function SettingsScreen() {
                     </SettingSection>
                 )}
 
-                <SettingSection title="Mis lugares">
+                <SettingSection title={t('settings.myPlaces')}>
                     <SettingRow
                         icon={<MapPin size={20} color={DS.amber} />}
-                        label="Mi zona"
-                        sub={zoneLabel ?? 'Elegí dónde querés recibir avisos'}
-                        right={<Text style={styles.link}>{editingZone ? 'Cerrar' : 'Cambiar'}</Text>}
+                        label={t('settings.myZone')}
+                        sub={zoneLabel ?? t('settings.myZoneSub')}
+                        right={<Text style={styles.link}>{editingZone ? t('settings.close') : t('common.change')}</Text>}
                         onPress={() => setEditingZone(v => !v)}
                     />
                     {editingZone && (
@@ -265,8 +268,8 @@ export default function SettingsScreen() {
                     )}
                     <SettingRow
                         icon={<MapIcon size={20} color={DS.textMuted} />}
-                        label="Mis zonas"
-                        sub="Familia, trabajo y más"
+                        label={t('settings.myZones')}
+                        sub={t('settings.myZonesSub')}
                         right={
                             <View style={styles.zonesRight}>
                                 {placesCount != null && (
@@ -279,9 +282,9 @@ export default function SettingsScreen() {
                     />
                     <SettingRow
                         icon={<Hash size={20} color={DS.textMuted} />}
-                        label="Mi NIS de ANDE"
-                        sub={nis ?? 'Opcional. Está en tu factura de ANDE'}
-                        right={<Text style={styles.link}>{editingNis ? 'Cerrar' : nis ? 'Cambiar' : 'Agregar'}</Text>}
+                        label={t('settings.nis')}
+                        sub={nis ?? t('settings.nisSub')}
+                        right={<Text style={styles.link}>{editingNis ? t('settings.close') : nis ? t('common.change') : t('settings.add')}</Text>}
                         onPress={() => {
                             setNisDraft(nis ?? '');
                             setEditingNis(v => !v);
@@ -300,20 +303,20 @@ export default function SettingsScreen() {
                     )}
                 </SettingSection>
 
-                <SettingSection title="Notificaciones">
+                <SettingSection title={t('settings.notifications')}>
                     {/* PWA (iOS): включение Web Push только по тапу — iOS не
                         дает спросить разрешение без жеста пользователя. */}
                     {Platform.OS === 'web' ? <WebPushRow /> : <NativePushRow />}
                     <SettingRow
                         icon={<Bell size={20} color={DS.amber} />}
-                        label="Alertas de cortes"
-                        sub={`Recibí avisos cuando hay cortes a menos de ${radiusKm} km.`}
+                        label={t('settings.outageAlerts')}
+                        sub={t('settings.outageAlertsSub', { km: radiusKm })}
                         right={<Switch value={prefs.notify_outages} onValueChange={v => updatePrefs({ notify_outages: v })} trackColor={{ true: DS.amber, false: DS.surfaceVar }} thumbColor={prefs.notify_outages ? DS.ink : DS.textMuted} />}
                     />
                     <SettingRow
                         icon={<Zap size={20} color={DS.greenLight} />}
-                        label="Aviso cuando vuelve la luz"
-                        sub="Te notificamos también cuando un corte cercano se resuelve."
+                        label={t('settings.restoredAlerts')}
+                        sub={t('settings.restoredAlertsSub')}
                         right={<Switch value={prefs.notify_resolved} onValueChange={v => updatePrefs({ notify_resolved: v })} trackColor={{ true: DS.amber, false: DS.surfaceVar }} thumbColor={prefs.notify_resolved ? DS.ink : DS.textMuted} />}
                     />
                     <RadiusSlider
@@ -325,15 +328,17 @@ export default function SettingsScreen() {
 
                 {/* Самообновление = сайдлоад APK, в PWA смысла не имеет:
                     веб-версия обновляется сама при следующем открытии. */}
-                {Platform.OS !== 'web' && (
-                    <SettingSection title="Aplicación">
-                        {/* La build de Google Play se actualiza desde la tienda:
-                            solo mostramos la versión, sin buscar el APK. */}
-                        {SELF_UPDATE_ENABLED ? (
+                <SettingSection title={t('settings.app')}>
+                    {/* Idioma va primero y también en la PWA (docs/design/idioma.md). */}
+                    <LanguagePicker />
+                    {Platform.OS !== 'web' && (
+                        /* La build de Google Play se actualiza desde la tienda:
+                            solo mostramos la versión, sin buscar el APK. */
+                        SELF_UPDATE_ENABLED ? (
                             <SettingRow
                                 icon={<Download size={20} color={DS.textMuted} />}
-                                label="Buscar actualizaciones"
-                                sub={`Versión ${appVersion}`}
+                                label={t('settings.checkUpdates')}
+                                sub={t('settings.versionValue', { v: appVersion })}
                                 right={checkingUpdate
                                     ? <ActivityIndicator size="small" color={DS.amber} />
                                     : <ChevronRight size={16} color={DS.textMuted} />}
@@ -342,38 +347,38 @@ export default function SettingsScreen() {
                         ) : (
                             <SettingRow
                                 icon={<Info size={20} color={DS.textMuted} />}
-                                label="Versión"
+                                label={t('settings.version')}
                                 sub={appVersion}
                             />
-                        )}
-                    </SettingSection>
-                )}
+                        )
+                    )}
+                </SettingSection>
 
-                <SettingSection title="Datos y privacidad">
-                    <SettingRow icon={<Info size={20} color={DS.textMuted} />} label="Mi ID anónimo" sub={deviceId ? `#${deviceId}` : 'Cargando...'} />
+                <SettingSection title={t('settings.privacy')}>
+                    <SettingRow icon={<Info size={20} color={DS.textMuted} />} label={t('settings.anonId')} sub={deviceId ? `#${deviceId}` : t('settings.loading')} />
                     <SettingRow
                         icon={<Trash2 size={20} color={DS.redLight} />}
-                        label="Eliminar mis datos"
+                        label={t('settings.deleteData')}
                         danger
                         right={deletingData ? <ActivityIndicator size="small" color={DS.redLight} /> : <ChevronRight size={16} color={DS.textMuted} />}
                         onPress={confirmEraseMyData}
                     />
-                    <SettingRow icon={<Shield size={20} color={DS.textMuted} />} label="Política de privacidad" right={<ChevronRight size={16} color={DS.textMuted} />} onPress={() => Linking.openURL('https://luzalerts.lat/privacy')} />
-                    <SettingRow icon={<Info size={20} color={DS.textMuted} />} label="Términos de uso" right={<ChevronRight size={16} color={DS.textMuted} />} onPress={() => Linking.openURL('https://luzalerts.lat/terms')} />
+                    <SettingRow icon={<Shield size={20} color={DS.textMuted} />} label={t('settings.privacyPolicy')} right={<ChevronRight size={16} color={DS.textMuted} />} onPress={() => Linking.openURL('https://luzalerts.lat/privacy')} />
+                    <SettingRow icon={<Info size={20} color={DS.textMuted} />} label={t('settings.terms')} right={<ChevronRight size={16} color={DS.textMuted} />} onPress={() => Linking.openURL('https://luzalerts.lat/terms')} />
                 </SettingSection>
 
-                <SettingSection title="Información">
+                <SettingSection title={t('settings.info')}>
                     <SettingRow
                         icon={<Megaphone size={20} color={DS.textMuted} />}
-                        label="Novedades"
-                        sub="Lo nuevo y lo que arreglamos"
+                        label={t('settings.news')}
+                        sub={t('settings.whatsNew')}
                         right={<ChevronRight size={16} color={DS.textMuted} />}
                         onPress={() => Linking.openURL('https://luzalerts.lat/novedades')}
                     />
                     <SettingRow
                         icon={<Send size={20} color={DS.amber} />}
-                        label="Reportar un problema"
-                        sub="O mandanos una idea. Es anónimo"
+                        label={t('settings.reportProblem')}
+                        sub={t('settings.reportProblemSub')}
                         right={<ChevronRight size={16} color={DS.textMuted} />}
                         onPress={() => router.push('/soporte')}
                     />
@@ -385,7 +390,7 @@ export default function SettingsScreen() {
                         <Zap size={14} color={DS.textMuted} />
                         <Text style={styles.footerTitle}>LuzAlerts v{appVersion}</Text>
                     </TouchableOpacity>
-                    <Text style={styles.footerText}>Proyecto independiente. No afiliado a la ANDE.</Text>
+                    <Text style={styles.footerText}>{t('common.independent')}</Text>
                 </View>
             </ScrollView>
             {Platform.OS !== 'web' && SELF_UPDATE_ENABLED && <UpdateSheet manifest={update} onDismiss={() => setUpdate(null)} />}
@@ -402,6 +407,7 @@ function RadiusSlider({ valueKm, onChange, onDragStateChange }: {
     onDragStateChange: (dragging: boolean) => void;
 }) {
     const [dragIndex, setDragIndex] = useState<number | null>(null);
+    const { t } = useTranslation();
     // Бэкенд принимает любой радиус 1–20 км, не только ступени: такой
     // показываем как есть, а ползунок ставим на ближайшую ступень.
     const valueIndex = nearestRadiusStep(valueKm);
@@ -469,13 +475,13 @@ function RadiusSlider({ valueKm, onChange, onDragStateChange }: {
 
     return (
         <View style={styles.radiusRow}>
-            <Text style={styles.radiusLabel}>Radio de alertas: {shownKm} km</Text>
+            <Text style={styles.radiusLabel}>{t('settings.radiusLabel', { km: shownKm })}</Text>
             <View
                 style={[styles.sliderTouchArea, webDragStyle]}
                 onLayout={onTrackLayout}
                 accessible
                 accessibilityRole="adjustable"
-                accessibilityLabel="Radio de alertas"
+                accessibilityLabel={t('settings.radius')}
                 accessibilityValue={{ text: `${shownKm} km` }}
                 accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
                 onAccessibilityAction={e => {
@@ -497,7 +503,7 @@ function RadiusSlider({ valueKm, onChange, onDragStateChange }: {
                         // Сверху без запаса: иначе подписи перекрывают зону ползунка.
                         hitSlop={{ top: 0, bottom: 10, left: 4, right: 4 }}
                         accessibilityRole="button"
-                        accessibilityLabel={`Radio ${km} km`}
+                        accessibilityLabel={t('settings.radiusValue', { km })}
                     >
                         <Text style={[styles.sliderLabel, km === shownKm && styles.sliderLabelActive]}>{km}km</Text>
                     </TouchableOpacity>

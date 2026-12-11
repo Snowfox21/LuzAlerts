@@ -6,12 +6,14 @@ import { ArrowLeft, Map as MapIcon } from 'lucide-react-native';
 import { DS } from '../../src/components/DesignSystem';
 import { getHazard, Hazard } from '../../src/hazards/api';
 import { HazardCard } from '../../src/hazards/HazardCard';
+import { useTranslation } from '../../src/i18n';
 
 /** Una avería publicada (se abre desde el push «Tu aviso está en el mapa»). */
 export default function HazardScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
     const router = useRouter();
     const { top, bottom } = useSafeAreaInsets();
+    const { t } = useTranslation();
     const [hazard, setHazard] = useState<Hazard | null>(null);
     const [missing, setMissing] = useState(false);
 
@@ -25,10 +27,10 @@ export default function HazardScreen() {
         <View style={[styles.screen, { paddingTop: top }]}>
             <Stack.Screen options={{ headerShown: false }} />
             <View style={styles.header}>
-                <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))} style={styles.headerBtn} accessibilityLabel="Atrás">
+                <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))} style={styles.headerBtn} accessibilityLabel={t('common.back')}>
                     <ArrowLeft size={22} color={DS.text} />
                 </TouchableOpacity>
-                <Text style={styles.headerTitle}>Avería</Text>
+                <Text style={styles.headerTitle}>{t('hazardScreen.title')}</Text>
             </View>
             {hazard ? (
                 <ScrollView contentContainerStyle={[styles.body, { paddingBottom: bottom + 16 }]}>
@@ -38,13 +40,13 @@ export default function HazardScreen() {
                         onPress={() => router.replace(`/(tabs)?focusLat=${hazard.latitude}&focusLon=${hazard.longitude}`)}
                     >
                         <MapIcon size={17} color={DS.textMid} />
-                        <Text style={styles.mapBtnText}>Ver en el mapa</Text>
+                        <Text style={styles.mapBtnText}>{t('hazardScreen.viewOnMap')}</Text>
                     </TouchableOpacity>
                 </ScrollView>
             ) : missing ? (
                 <View style={styles.center}>
-                    <Text style={styles.missingTitle}>Esta avería ya no está en el mapa</Text>
-                    <Text style={styles.missingText}>La arreglaron o se cerró.</Text>
+                    <Text style={styles.missingTitle}>{t('hazardScreen.missingTitle')}</Text>
+                    <Text style={styles.missingText}>{t('hazardScreen.missingText')}</Text>
                 </View>
             ) : (
                 <View style={styles.center}><ActivityIndicator color={DS.amber} size="large" /></View>

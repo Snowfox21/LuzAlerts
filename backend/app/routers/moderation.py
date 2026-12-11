@@ -15,7 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
-from app.hazards import CATEGORY_LABELS, REJECT_REASONS, moderation_context, notify_author
+from app.hazards import REJECT_REASONS, moderation_context, notify_author
+from app.i18n import tr
 from app.limiter import limiter
 from app.mailer import mail_configured, send_mail
 from app.models import (
@@ -220,9 +221,15 @@ async def publish(hazard_id: int, session: ModerationSession = Depends(require_m
     h.status, h.reviewed_at, h.reviewed_by, h.published_at = HazardStatus.published, now, session.email, now
     _log(db, session, "publish", h.id)
     await db.commit()
-    where = f" en {h.street}" if h.street else (f" en {h.barrio}" if h.barrio else "")
-    await notify_author(db, h, "Tu aviso está en el mapa",
-                        f"Publicamos el aviso «{CATEGORY_LABELS[h.category]}»{where}. ¡Gracias por avisar!")
+    # El aviso al autor sale en su idioma (users.locale); la calle, tal cual.
+    place = h.street or h.barrio
+    category = h.category.value
+
+    def published_body(locale: str) -> str:
+        where = tr(locale, "push.reminder.where", place=place) if place else ""
+        return tr(locale, "push.hazard_published.body", category=tr(locale, f"hazard.category.{category}"), where=where)
+
+    await notify_author(db, h, lambda locale: tr(locale, "push.hazard_published.title"), published_body)
     return await _mod_out(db, h)
 
 
@@ -242,9 +249,13 @@ async def reject(hazard_id: int, body: RejectBody, session: ModerationSession = 
             user.hazard_blocked = True
     _log(db, session, "reject", h.id, body.reason)
     await db.commit()
-    text = REJECT_REASONS[body.reason]
-    if text:
-        await notify_author(db, h, "No publicamos tu aviso", f"{text} Si sigue ahí, podés mandar otra.")
+    if REJECT_REASONS[body.reason]:
+        reason_key = f"hazard.reject.{body.reason}"
+        await notify_author(
+            db, h,
+            lambda locale: tr(locale, "push.hazard_rejected.title"),
+            lambda locale: tr(locale, "push.hazard_rejected.body", reason=tr(locale, reason_key)),
+        )
     return await _mod_out(db, h)
 
 

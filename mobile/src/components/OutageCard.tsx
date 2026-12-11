@@ -4,6 +4,7 @@ import { Clock3, MessageCircle, UsersRound } from 'lucide-react-native';
 import { Outage, OutageSource, OutageStatus } from '../api/types';
 import { DS, StatusChip } from './DesignSystem';
 import { parseApiLocalDate, relativeTime } from '../utils/date';
+import { dateLocale, t, useTranslation } from '../i18n';
 
 interface Props {
     outage: Outage;
@@ -14,12 +15,18 @@ interface Props {
 }
 
 function formatTime(value?: string) {
-    if (!value) return 'Sin horario';
+    if (!value) return t('time.noSchedule');
     const date = parseApiLocalDate(value);
     if (!date) return value;
-    const day = date.toLocaleString('es-PY', { day: '2-digit' });
-    const month = date.toLocaleString('es-PY', { month: 'long' });
-    const time = date.toLocaleString('es-PY', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const locale = dateLocale();
+    const time = date.toLocaleString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
+    // En inglés el mes va antes del día (December 11); en español y
+    // portugués, «11 diciembre» / «11 dezembro» como siempre.
+    if (locale === 'en-US') {
+        return `${date.toLocaleString(locale, { month: 'long', day: 'numeric' })}, ${time}`;
+    }
+    const day = date.toLocaleString(locale, { day: '2-digit' });
+    const month = date.toLocaleString(locale, { month: 'long' });
     return `${day} ${month}, ${time}`;
 }
 
@@ -29,6 +36,7 @@ const TITLE_BASE_LINES = 2;
 
 export const OutageCard = ({ outage, onPress, compact = false, selected = false }: Props) => {
     const { fontScale } = useWindowDimensions();
+    const { t } = useTranslation();
     const titleLines = Math.ceil(TITLE_BASE_LINES * Math.max(fontScale, 1));
     const isCrowd = outage.source === OutageSource.CROWDSOURCE;
     const timeLabel = outage.status === OutageStatus.PLANNED
@@ -48,10 +56,10 @@ export const OutageCard = ({ outage, onPress, compact = false, selected = false 
             </View>
 
             <Text style={styles.title} numberOfLines={titleLines}>
-                {outage.title || 'Corte reportado'}
+                {outage.title || t('outage.reported')}
             </Text>
             <Text style={styles.subtitle} numberOfLines={1}>
-                {outage.barrio || 'Zona no especificada'}
+                {outage.barrio || t('outage.zoneUnknown')}
             </Text>
 
             <View style={styles.metaRow}>
@@ -68,12 +76,12 @@ export const OutageCard = ({ outage, onPress, compact = false, selected = false 
                 {isCrowd ? (
                     <View style={[styles.reportBadge, styles.metaEnd]}>
                         <UsersRound size={12} color={DS.violetLight} />
-                        <Text style={styles.reportBadgeText}>Vecinal</Text>
+                        <Text style={styles.reportBadgeText}>{t('status.neighbor')}</Text>
                     </View>
                 ) : (
                     <View style={[styles.inlineMeta, styles.metaEnd]}>
                         <MessageCircle size={13} color={DS.textMuted} />
-                        <Text style={styles.metaText}>Comentarios</Text>
+                        <Text style={styles.metaText}>{t('outage.comments')}</Text>
                     </View>
                 )}
             </View>

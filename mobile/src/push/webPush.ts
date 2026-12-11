@@ -18,6 +18,7 @@ import * as Location from 'expo-location';
 import apiClient from '../api/client';
 import { getOrCreateDeviceId } from '../utils/device';
 import { zoneFromGps } from '../utils/homeZone';
+import { currentLanguage } from '../i18n';
 
 export type WebPushState =
     | 'unsupported' // не веб или браузер без Push API
@@ -171,7 +172,7 @@ export async function enableWebPush(): Promise<WebPushState> {
     // известным положением, а если геолокацию выдали уже после первого
     // запуска, useDeviceSetup их еще не отправлял.
     const coords = await getCoordsIfGranted();
-    await apiClient.post('/users/', { device_id: deviceId, web_push_subscription: subscription, ...(coords ?? {}) });
+    await apiClient.post('/users/', { device_id: deviceId, web_push_subscription: subscription, locale: currentLanguage(), ...(coords ?? {}) });
     return 'granted';
 }
 

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { Platform } from 'react-native';
+import { currentLanguage } from '../i18n';
 
 // Auto-detect backend host for simulators/emulators
 const getBaseUrl = () => {
@@ -18,6 +19,12 @@ const apiClient = axios.create({
     headers: {
         'Content-Type': 'application/json',
     },
+});
+
+// El servidor contesta los errores que ve la persona (detail) en su idioma.
+apiClient.interceptors.request.use(config => {
+    config.headers.set('Accept-Language', currentLanguage());
+    return config;
 });
 
 apiClient.interceptors.response.use(

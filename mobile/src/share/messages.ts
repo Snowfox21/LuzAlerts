@@ -11,6 +11,8 @@
  *    в группу квартала, а не сервис мониторинга своим пользователям.
  */
 
+import { t } from '../i18n';
+
 export interface ShareMessageContext {
     /** Barrio или город метки. Подставляется в текст. */
     place?: string | null;
@@ -20,7 +22,9 @@ export interface ShareMessageContext {
     confirmations?: number;
 }
 
-const FALLBACK_PLACE = 'mi zona';
+// Los textos siguen el idioma de la app (docs/design/idioma.md). En español,
+// los requisitos de arriba.
+const fallbackPlace = () => t('share.fallbackPlace');
 
 type Builder = (ctx: Required<Pick<ShareMessageContext, 'url'>> & {
     place: string;
@@ -30,23 +34,14 @@ type Builder = (ctx: Required<Pick<ShareMessageContext, 'url'>> & {
 const BUILDERS: Builder[] = [
     // Соседский, короткий. Лучше всего заходит в группу квартала: его
     // дочитывают до ссылки и не воспринимают как рассылку.
-    ({ place, url }) =>
-        `⚡ Che, se cortó la luz acá en ${place}. ¿A vos también?\n\n` +
-        `Confirmalo en LuzAlerts así vemos cuántos estamos sin luz en la zona 👇\n${url}`,
+    ({ place, url }) => t('share.msgNeighbor', { place, url }),
 
     // Эмоциональный: жара и дом. Работает в личных чатах и в семье.
-    ({ place, url }) =>
-        `😩 Otra vez sin luz en ${place}, y con este calor...\n\n` +
-        `Si a vos también se te cortó, confirmalo acá. Cuantos más seamos, ` +
-        `más claro queda que no es solo mi casa 👇\n${url}`,
+    ({ place, url }) => t('share.msgEmotional', { place, url }),
 
     // Прагматичный: коллективный вес. Уместен, когда подтверждения уже есть.
-    ({ place, url, confirmations }) =>
-        `⚡ Sin luz en ${place}.\n\n` +
-        `Ya somos ${confirmations} vecinos reportando. Si estás sin luz, sumate — ` +
-        `así sabemos si el corte es de todo el barrio o solo de casa 👇\n${url}`,
+    ({ place, url, confirmations }) => t('share.msgCount', { place, url, n: confirmations }),
 ];
-
 /**
  * Собрать текст сообщения.
  *
@@ -55,7 +50,7 @@ const BUILDERS: Builder[] = [
  * которое человек отправит соседям.
  */
 export const buildShareMessage = (ctx: ShareMessageContext): string => {
-    const place = ctx.place?.trim() || FALLBACK_PLACE;
+    const place = ctx.place?.trim() || fallbackPlace();
     const confirmations = ctx.confirmations ?? 0;
 
     const index = confirmations >= 2 ? 2 : 0;
@@ -65,10 +60,10 @@ export const buildShareMessage = (ctx: ShareMessageContext): string => {
 /** Вариант для явной кнопки "ещё раз попросить соседей" — более личный. */
 export const buildEmotionalShareMessage = (ctx: ShareMessageContext): string =>
     BUILDERS[1]({
-        place: ctx.place?.trim() || FALLBACK_PLACE,
+        place: ctx.place?.trim() || fallbackPlace(),
         url: ctx.url,
         confirmations: ctx.confirmations ?? 0,
     });
 
-export const SHARE_TITLE = 'Avisá a tus vecinos';
-export const SHARE_SUBTITLE = 'Cuantos más confirmen, más rápido se detecta el corte.';
+export const shareTitle = () => t('share.title');
+export const shareSubtitle = () => t('share.subtitle');

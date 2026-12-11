@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, ViewStyle } from 'react-native';
 import { MessageCircle } from 'lucide-react-native';
+import { useTranslation } from '../i18n';
 
 /**
  * Вторичная кнопка "Compartir por WhatsApp": полупрозрачная зеленая, а не
@@ -8,7 +9,7 @@ import { MessageCircle } from 'lucide-react-native';
  * и сплошной зеленый спорил бы с янтарными CTA.
  */
 export function WhatsAppButton({
-    label = 'Compartir por WhatsApp',
+    label,
     onPress,
     compact,
     style,
@@ -19,6 +20,8 @@ export function WhatsAppButton({
     compact?: boolean;
     style?: ViewStyle;
 }) {
+    const { t } = useTranslation();
+    label = label ?? t('share.byWhatsApp');
     return (
         <TouchableOpacity
             activeOpacity={0.8}

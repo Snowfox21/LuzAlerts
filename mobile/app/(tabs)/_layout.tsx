@@ -3,9 +3,10 @@ import { Platform, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, List, Map, Settings } from 'lucide-react-native';
 import { DS, CHROME_MAX_FONT_SCALE } from '../../src/components/DesignSystem';
+import { useTranslation } from '../../src/i18n';
 
 // Cada pestaña tiene un cuarto del ancho: con la letra al máximo (x2 en
-// Android) "Reportes" no entra, así que la etiqueta crece solo hasta un tope.
+// Android) "Reportes" (o "Reports", "Relatos") no entra, así que la etiqueta crece solo hasta un tope.
 function TabLabel({ color, children }: { color: string; children: string }) {
     return (
         <Text
@@ -22,6 +23,7 @@ function TabLabel({ color, children }: { color: string; children: string }) {
 const TAB_BAR_CONTENT_HEIGHT = 58;
 
 export default function TabLayout() {
+    const { t } = useTranslation();
     // Con alto fijo, react-navigation ya no suma el margen inferior: si la barra de
     // navegación del teléfono está visible (Android 11 con botones), quedaba encima
     // de las pestañas y no se podían tocar. Lo sumamos acá.
@@ -50,28 +52,28 @@ export default function TabLayout() {
             <Tabs.Screen
                 name="index"
                 options={{
-                    title: 'Mapa',
+                    title: t('tabs.map'),
                     tabBarIcon: ({ color }) => <Map size={23} color={color} />,
                 }}
             />
             <Tabs.Screen
                 name="list"
                 options={{
-                    title: 'Lista',
+                    title: t('tabs.list'),
                     tabBarIcon: ({ color }) => <List size={23} color={color} />,
                 }}
             />
             <Tabs.Screen
                 name="reports"
                 options={{
-                    title: 'Reportes',
+                    title: t('tabs.reports'),
                     tabBarIcon: ({ color }) => <Bell size={23} color={color} />,
                 }}
             />
             <Tabs.Screen
                 name="settings"
                 options={{
-                    title: 'Ajustes',
+                    title: t('tabs.settings'),
                     tabBarIcon: ({ color }) => <Settings size={23} color={color} />,
                 }}
             />

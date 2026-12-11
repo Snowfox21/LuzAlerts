@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import apiClient from './client';
 import { getOrCreateDeviceId } from '../utils/device';
 import { removeMyReportId } from '../utils/myReports';
+import { t } from '../i18n';
 
 export interface CorroboratedReport {
     id: number;
@@ -31,29 +32,29 @@ const getResolveErrorCopy = (error: unknown): { title: string; message: string }
 
         if (status === 403) {
             return {
-                title: 'No podés cerrar este reporte',
-                message: 'Solo el autor puede cerrarlo desde el dispositivo con el que lo creó.',
+                title: t('reportsApi.cantCloseTitle'),
+                message: t('reportsApi.cantCloseBody'),
             };
         }
 
         if (status === 404) {
             return {
-                title: 'Reporte no encontrado',
-                message: 'Este reporte ya no existe.',
+                title: t('reportsApi.notFoundTitle'),
+                message: t('reportsApi.notFoundBody'),
             };
         }
 
         if (!error.response) {
             return {
-                title: 'Sin conexión',
-                message: 'No pudimos comunicarnos con el servidor. Revisá tu conexión e intentá de nuevo.',
+                title: t('common.offline'),
+                message: t('common.serverUnreachable'),
             };
         }
     }
 
     return {
-        title: 'Error',
-        message: 'No pudimos cerrar el reporte. Intentá de nuevo en unos segundos.',
+        title: t('common.error'),
+        message: t('reportsApi.closeFailed'),
     };
 };
 
@@ -90,12 +91,12 @@ export const confirmAndResolveReport = (options: {
     onFinish?: () => void;
 }): void => {
     Alert.alert(
-        '¿Ya volvió la luz?',
-        'Vamos a cerrar tu reporte y dejará de aparecer en el mapa.',
+        t('reportsApi.confirmCloseTitle'),
+        t('reportsApi.confirmCloseBody'),
         [
-            { text: 'Todavía no', style: 'cancel' },
+            { text: t('reportsApi.notYet'), style: 'cancel' },
             {
-                text: 'Sí, cerrar',
+                text: t('reportsApi.yesClose'),
                 style: 'default',
                 onPress: () => resolveReportHandlingErrors(options),
             },
@@ -135,35 +136,35 @@ export const getCorroborateErrorCopy = (error: unknown): { title: string; messag
 
         if (status === 400) {
             return {
-                title: 'Es tu propio reporte',
-                message: 'No hace falta confirmarlo: ya está en el mapa.',
+                title: t('reportsApi.ownTitle'),
+                message: t('reportsApi.ownBody'),
             };
         }
 
         if (status === 404) {
             return {
-                title: 'Reporte no encontrado',
-                message: 'Este reporte ya no existe.',
+                title: t('reportsApi.notFoundTitle'),
+                message: t('reportsApi.notFoundBody'),
             };
         }
 
         if (status === 429) {
             return {
-                title: 'Demasiados intentos',
-                message: 'Esperá un rato antes de volver a confirmar.',
+                title: t('reportsApi.tooManyTitle'),
+                message: t('reportsApi.tooManyBody'),
             };
         }
 
         if (!error.response) {
             return {
-                title: 'Sin conexión',
-                message: 'No pudimos comunicarnos con el servidor. Revisá tu conexión e intentá de nuevo.',
+                title: t('common.offline'),
+                message: t('common.serverUnreachable'),
             };
         }
     }
 
     return {
-        title: 'Error',
-        message: 'No pudimos confirmar el corte. Intentá de nuevo en unos segundos.',
+        title: t('common.error'),
+        message: t('reportsApi.confirmFailed'),
     };
 };

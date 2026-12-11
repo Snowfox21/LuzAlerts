@@ -5,34 +5,36 @@ import { Eye, Zap } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 import { HAZARD_COLOR } from '../hazards/api';
 import { CABLE_BANNER_IMAGE } from '../hazards/examples';
+import { useTranslation } from '../i18n';
 
 /** «Ahora podés avisar de una avería»: una vez después de actualizar. */
 export function WhatsNewSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
     const { bottom, top } = useSafeAreaInsets();
     const { height } = useWindowDimensions();
+    const { t } = useTranslation();
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Cerrar" />
+            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
             {/* Con pantalla chica o letra grande, el contenido se desplaza y los
                 botones quedan siempre a la vista. */}
             <View style={[styles.sheet, { paddingBottom: bottom + 20, maxHeight: height - top - 24 }]}>
                 <View style={styles.handle} />
                 <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 12 }} showsVerticalScrollIndicator={false}>
-                    <Text style={styles.chip}>NUEVO</Text>
-                    <Text style={styles.title}>Ahora podés avisar de una avería</Text>
+                    <Text style={styles.chip}>{t('news.chip')}</Text>
+                    <Text style={styles.title}>{t('news.title')}</Text>
                     <Image source={CABLE_BANNER_IMAGE} style={styles.image} />
                     <View style={styles.row}>
                         <View style={styles.marker}><Zap size={16} color={DS.ink} fill={DS.ink} /></View>
-                        <Text style={styles.text}>¿Ves un cable caído, un poste o chispas? Sacale una foto desde lejos con el botón amarillo. La revisamos y la publicamos en el mapa.</Text>
+                        <Text style={styles.text}>{t('news.text')}</Text>
                     </View>
                     <View style={styles.box}>
                         <Eye size={18} color={DS.greenLight} />
-                        <Text style={styles.boxText}>Además, los cortes resueltos ahora están ocultos. Los mostrás tocando «Resuelto» en la leyenda.</Text>
+                        <Text style={styles.boxText}>{t('news.box')}</Text>
                     </View>
                 </ScrollView>
-                <TouchableOpacity style={styles.primary} onPress={onClose}><Text style={styles.primaryText}>Entendido</Text></TouchableOpacity>
+                <TouchableOpacity style={styles.primary} onPress={onClose}><Text style={styles.primaryText}>{t('news.gotIt')}</Text></TouchableOpacity>
                 <TouchableOpacity onPress={() => { onClose(); Linking.openURL('https://luzalerts.lat/novedades').catch(() => {}); }} style={styles.link}>
-                    <Text style={styles.linkText}>Ver todas las novedades</Text>
+                    <Text style={styles.linkText}>{t('news.seeAll')}</Text>
                 </TouchableOpacity>
             </View>
         </Modal>

@@ -20,17 +20,18 @@ import { fetchHazards } from '../src/hazards/api';
 import { isStormActive, POWER_COLOR, setPendingMark } from '../src/temporal/api';
 import { MarkButton, TemporalIntroContent } from '../src/temporal/TemporalIntro';
 import { PowerMarkerIcon } from '../src/temporal/PowerMarker';
+import { t, useTranslation } from '../src/i18n';
 
 export const ONBOARDING_KEY = '@luzalerts_onboarding_done';
 
 // Onboarding corto (docs/design/onboarding-corto.md): 5 pantallas. La
 // leyenda es la misma del mapa, con la avería; los resueltos están ocultos.
-const LEGEND_ITEMS = [
-    { color: DS.redLight, pulse: true, hazard: false, term: 'Activo', body: 'Sin luz ahora, según la ANDE.' },
-    { color: DS.amber, pulse: false, hazard: false, term: 'Programado', body: 'Corte anunciado, con horario.' },
-    { color: DS.violetLight, pulse: false, hazard: false, term: 'Vecinal', body: 'Lo reportan vecinos; con 3 se confirma.' },
-    { color: HAZARD_COLOR, pulse: false, hazard: true, term: 'Avería', body: 'Cable caído, poste o chispas, con foto.' },
-    { color: DS.greenLight, pulse: false, hazard: false, term: 'Resuelto', body: 'Ya volvió la luz. Ocultos; los mostrás en la leyenda.' },
+const legendItems = () => [
+    { color: DS.redLight, pulse: true, hazard: false, term: t('status.active'), body: t('onb.legendActive') },
+    { color: DS.amber, pulse: false, hazard: false, term: t('status.planned'), body: t('onb.legendPlanned') },
+    { color: DS.violetLight, pulse: false, hazard: false, term: t('status.neighbor'), body: t('onb.legendNeighbor') },
+    { color: HAZARD_COLOR, pulse: false, hazard: true, term: t('status.hazard'), body: t('onb.legendHazard') },
+    { color: DS.greenLight, pulse: false, hazard: false, term: t('status.resolved'), body: t('onb.legendResolved') },
 ];
 
 // Квадрат без хвостика — как маркеры на карте.
@@ -52,7 +53,7 @@ function LegendPin({ color, pulse, hazard }: { color: string; pulse: boolean; ha
     );
 }
 
-function LegendRow({ color, pulse, hazard, term, body }: typeof LEGEND_ITEMS[0]) {
+function LegendRow({ color, pulse, hazard, term, body }: ReturnType<typeof legendItems>[number]) {
     return (
         <View style={styles.legendRow}>
             <LegendPin color={color} pulse={pulse} hazard={hazard} />
@@ -79,33 +80,33 @@ interface Slide {
     secondary?: string;
 }
 
-const SLIDES: Slide[] = [
+const buildSlides = (): Slide[] => [
     {
         key: 'welcome',
         Icon: Zap,
         iconColor: DS.amberDim,
         iconBg: 'rgba(245,158,11,0.14)',
-        title: 'Sabé dónde\nse cortó la luz',
-        body: 'Los cortes que publica la ANDE y los que reportan tus vecinos, en un solo mapa.',
-        cta: 'Siguiente',
+        title: t('onb.welcomeTitle'),
+        body: t('onb.welcomeBody'),
+        cta: t('common.next'),
     },
     {
         key: 'legend',
         Icon: null,
         iconColor: '',
         iconBg: '',
-        title: 'Todo en un mapa',
-        body: 'Cada marcador dice qué pasa. Tocalo para ver horario, zona y comentarios.',
-        cta: 'Siguiente',
+        title: t('onb.mapTitle'),
+        body: t('onb.mapBody'),
+        cta: t('common.next'),
     },
     {
         key: 'actions',
         Icon: null,
         iconColor: '',
         iconBg: '',
-        title: 'Avisá lo que ves',
-        body: 'Con el botón amarillo del mapa ayudás a que tus vecinos sepan qué pasa.',
-        cta: 'Siguiente',
+        title: t('onb.reportTitle'),
+        body: t('onb.reportBody'),
+        cta: t('common.next'),
     },
     {
         // Сначала "зачем" (пример пуша про дом мамы), а редактор мест —
@@ -114,50 +115,53 @@ const SLIDES: Slide[] = [
         Icon: null,
         iconColor: '',
         iconBg: '',
-        title: 'Cuidá también\na los tuyos',
-        body: 'Seguí hasta 2 lugares más, como la casa de tus padres o tu oficina.',
-        cta: 'Agregar un lugar',
-        secondary: 'Ahora no',
+        title: t('onb.familyTitle'),
+        body: t('onb.familyBody'),
+        cta: t('onb.addPlace'),
+        secondary: t('common.notNow'),
     },
     {
         key: 'notifications',
         Icon: BellRing,
         iconColor: '#0A84FF',
         iconBg: 'rgba(10,132,255,0.14)',
-        title: 'Te avisamos\ncuando hay un corte',
-        body: 'Activá la ubicación y las notificaciones para recibir alertas de cortes cerca tuyo.',
-        cta: 'Activar y empezar',
-        secondary: 'Ahora no',
+        title: t('onb.permTitle'),
+        body: t('onb.permBody'),
+        cta: t('onb.permCta'),
+        secondary: t('common.notNow'),
     },
 ];
 
 // Durante un temporal, la primera pantalla (docs/design/modo-temporal.md).
-const TEMPORAL_SLIDE: Slide = {
+const temporalSlide = (): Slide => ({
     key: 'temporal',
     Icon: null,
     iconColor: '',
     iconBg: '',
-    title: 'Durante el temporal, marcá dónde hay luz',
+    title: t('storm.introTitle'),
     body: '',
-    cta: 'Tengo luz, marcarlo',
-    secondary: 'Siguiente',
-};
+    cta: t('storm.introCta'),
+    secondary: t('common.next'),
+});
 
 // Filas que suma la leyenda mientras dura el temporal.
-const STORM_LEGEND = [
-    { zone: true, term: 'Volvió la luz', body: 'Barrios o ciudades donde, según medios, ya hay luz. Zona aproximada.' },
-    { zone: false, term: 'Acá hay luz', body: 'Lo marcó un vecino; si nadie lo confirma en 12 h, se quita.' },
+const stormLegend = () => [
+    { zone: true, term: t('status.powerBack'), body: t('storm.legendPowerBack') },
+    { zone: false, term: t('report.titleHayLuz'), body: t('storm.legendHayLuz') },
 ];
 
 export default function OnboardingScreen() {
     const { top, bottom } = useSafeAreaInsets();
+    const { t } = useTranslation();
     const router = useRouter();
     const [index, setIndex] = useState(0);
     // "Agregar una zona" на слайде zones разворачивает редактор мест на
     // том же слайде (точка прогресса та же), а не отдельным шагом.
     const [editingPlaces, setEditingPlaces] = useState(false);
     const touchStartX = useRef(0);
-    const [slides, setSlides] = useState<Slide[]>(SLIDES);
+    // Los textos se arman en cada render para seguir el idioma elegido.
+    const [withTemporal, setWithTemporal] = useState(false);
+    const slides = withTemporal ? [temporalSlide(), ...buildSlides()] : buildSlides();
     const [storm, setStorm] = useState(false);
     const indexRef = useRef(0);
     indexRef.current = index;
@@ -166,7 +170,7 @@ export default function OnboardingScreen() {
         fetchHazards().then(list => {
             if (!isStormActive(list)) return;
             setStorm(true);
-            if (indexRef.current === 0) setSlides(prev => (prev[0]?.key === 'temporal' ? prev : [TEMPORAL_SLIDE, ...prev]));
+            if (indexRef.current === 0) setWithTemporal(true);
         }).catch(() => {});
     }, []);
     const slide = slides[index];
@@ -216,7 +220,7 @@ export default function OnboardingScreen() {
         if (slide.key === 'zones' && !editingPlaces) setEditingPlaces(true);
         else next();
     };
-    const cta = isPlaces ? 'Siguiente' : slide.cta;
+    const cta = isPlaces ? t('common.next') : slide.cta;
     const ctaDisabled = false;
     // "Ahora no" пропускает только этот слайд, "Saltar" — весь онбординг.
     const secondary = isPlaces ? null : slide.secondary;
@@ -237,8 +241,8 @@ export default function OnboardingScreen() {
             >
                 {isPlaces ? (
                     <PlacesStep
-                        title={'¿Dónde querés\nrecibir avisos?'}
-                        body="Tu zona y hasta 2 lugares más. Te avisamos aunque estés de viaje. Podés cambiarlo después en Ajustes."
+                        title={t('onb.whereTitle')}
+                        body={t('onb.whereBody')}
                     />
                 ) : slide.key === 'temporal' ? (
                     <ScrollView style={{ alignSelf: 'stretch' }} showsVerticalScrollIndicator={false}>
@@ -253,10 +257,10 @@ export default function OnboardingScreen() {
                         <Text style={styles.title}>{slide.title}</Text>
                         <Text style={[styles.body, { marginBottom: 24 }]}>{slide.body}</Text>
                         <ScrollView style={styles.legendList} showsVerticalScrollIndicator={false}>
-                            {LEGEND_ITEMS.map(item => (
+                            {legendItems().map(item => (
                                 <LegendRow key={item.term} {...item} />
                             ))}
-                            {storm && STORM_LEGEND.map(item => (
+                            {storm && stormLegend().map(item => (
                                 <View key={item.term} style={styles.legendRow}>
                                     <View style={styles.stormPin}>
                                         {item.zone
@@ -281,8 +285,8 @@ export default function OnboardingScreen() {
                         </View>
                         <Text style={styles.title}>{slide.title}</Text>
                         <Text style={styles.body}>{slide.body}</Text>
-                        {slide.key === 'welcome' && <Text style={styles.footNote}>Proyecto independiente. No afiliado a la ANDE.</Text>}
-                        {slide.key === 'notifications' && <Text style={styles.footNote}>Tu NIS de la ANDE lo pedimos recién cuando armes un reclamo.</Text>}
+                        {slide.key === 'welcome' && <Text style={styles.footNote}>{t('common.independent')}</Text>}
+                        {slide.key === 'notifications' && <Text style={styles.footNote}>{t('onb.nisLater')}</Text>}
                     </>
                 )}
             </View>
@@ -297,7 +301,7 @@ export default function OnboardingScreen() {
                     </TouchableOpacity>
                 ) : index < slides.length - 1 ? (
                     <TouchableOpacity onPress={() => finish()} style={styles.skip}>
-                        <Text style={styles.skipText}>Saltar</Text>
+                        <Text style={styles.skipText}>{t('common.skip')}</Text>
                     </TouchableOpacity>
                 ) : (
                     <View style={styles.skipPlaceholder} />
@@ -323,6 +327,7 @@ function ZoneRow({ Icon, color, name, place, you }: {
     place: string;
     you?: boolean;
 }) {
+    const { t } = useTranslation();
     return (
         <View style={styles.zoneIntroRow}>
             <View style={[styles.zoneIntroIcon, { backgroundColor: `${color}22` }]}>
@@ -331,7 +336,7 @@ function ZoneRow({ Icon, color, name, place, you }: {
             <View style={styles.zoneIntroText}>
                 <View style={styles.zoneIntroNameRow}>
                     <Text style={styles.zoneIntroName}>{name}</Text>
-                    {you && <Text style={styles.youBadge}>VOS</Text>}
+                    {you && <Text style={styles.youBadge}>{t('onb.you')}</Text>}
                 </View>
                 <Text style={styles.zoneIntroPlace}>{place}</Text>
             </View>
@@ -342,6 +347,7 @@ function ZoneRow({ Icon, color, name, place, you }: {
 
 /** Слайд "Cuidá también a los tuyos": пример пуша про чужой дом и список мест. */
 function ZonesIntro({ title, body }: { title: string; body: string }) {
+    const { t } = useTranslation();
     return (
         <ScrollView style={styles.introWrap} showsVerticalScrollIndicator={false}>
             <IntroHeading title={title} body={body} />
@@ -352,19 +358,19 @@ function ZonesIntro({ title, body }: { title: string; body: string }) {
                 </View>
                 <View style={styles.samplePushText}>
                     <View style={styles.samplePushTop}>
-                        <Text style={styles.samplePushTitle} numberOfLines={1}>Casa de mamá · Encarnación</Text>
-                        <Text style={styles.samplePushTime}>ahora</Text>
+                        <Text style={styles.samplePushTitle} numberOfLines={1}>{t('onb.sampleTitle')}</Text>
+                        <Text style={styles.samplePushTime}>{t('onb.sampleTime')}</Text>
                     </View>
-                    <Text style={styles.samplePushBody}>Corte programado mañana de 08:00 a 12:00.</Text>
+                    <Text style={styles.samplePushBody}>{t('onb.sampleBody')}</Text>
                 </View>
             </View>
 
             <View style={styles.zoneIntroList}>
-                <ZoneRow Icon={MapPin} color={DS.amber} name="Mi zona" place="Villa Morra, Asunción" you />
+                <ZoneRow Icon={MapPin} color={DS.amber} name={t('settings.myZone')} place="Villa Morra, Asunción" you />
                 <View style={styles.zoneIntroDivider} />
-                <ZoneRow Icon={Home} color={DS.blue} name="Casa de mamá" place="Encarnación, Itapúa" />
+                <ZoneRow Icon={Home} color={DS.blue} name={t('onb.momsHouse')} place="Encarnación, Itapúa" />
                 <View style={styles.zoneIntroDivider} />
-                <ZoneRow Icon={Building2} color={DS.violetLight} name="Oficina" place="San Lorenzo, Central" />
+                <ZoneRow Icon={Building2} color={DS.violetLight} name={t('onb.office')} place="San Lorenzo, Central" />
             </View>
         </ScrollView>
     );
@@ -373,18 +379,19 @@ function ZonesIntro({ title, body }: { title: string; body: string }) {
 /** Слайд "Avisá a tu familia por WhatsApp": пример переписки с бабушкой. */
 // «Avisá lo que ves»: corte, avería y WhatsApp (antes eran dos slides de
 // compartir y reclamo; el NIS ahora se pide recién al armar el reclamo).
-const ACTIONS = [
-    { Icon: ZapOff, color: DS.redLight, bg: 'rgba(239,68,68,0.14)', title: 'Se cortó la luz', body: 'Reportalo y confirmá lo que reportan otros.' },
-    { Icon: Zap, color: HAZARD_COLOR, bg: HAZARD_BG, title: 'Veo una avería', body: 'Sacale una foto desde lejos. La revisamos y la publicamos.' },
-    { Icon: MessageCircle, color: '#4ADE80', bg: 'rgba(37,211,102,0.12)', title: 'Avisá por WhatsApp', body: 'Mandá el corte a tu familia, o armá el reclamo para la ANDE.' },
+const actions = () => [
+    { Icon: ZapOff, color: DS.redLight, bg: 'rgba(239,68,68,0.14)', title: t('onb.reportOutage'), body: t('onb.reportOutageSub') },
+    { Icon: Zap, color: HAZARD_COLOR, bg: HAZARD_BG, title: t('onb.reportHazard'), body: t('onb.reportHazardSub') },
+    { Icon: MessageCircle, color: '#4ADE80', bg: 'rgba(37,211,102,0.12)', title: t('onb.reportShare'), body: t('onb.reportShareSub') },
 ];
 
 function ActionsIntro({ title, body }: { title: string; body: string }) {
+    const { t } = useTranslation();
     return (
         <ScrollView style={{ alignSelf: 'stretch' }} contentContainerStyle={styles.actionsWrap} showsVerticalScrollIndicator={false}>
             <IntroHeading title={title} body={body} />
             <Image source={CABLE_BANNER_IMAGE} style={styles.actionsImage} accessibilityIgnoresInvertColors />
-            {ACTIONS.map(a => (
+            {actions().map(a => (
                 <View key={a.title} style={styles.actionRow}>
                     <View style={[styles.actionIcon, { backgroundColor: a.bg }]}><a.Icon size={21} color={a.color} /></View>
                     <View style={{ flex: 1 }}>
@@ -395,13 +402,14 @@ function ActionsIntro({ title, body }: { title: string; body: string }) {
             ))}
             <View style={styles.actionDanger}>
                 <AlertTriangle size={14} color={DS.redLight} />
-                <Text style={styles.actionDangerText}>A un cable caído no te acerques: puede tener corriente. Si hay peligro, llamá al 160.</Text>
+                <Text style={styles.actionDangerText}>{t('onb.dangerNote')}</Text>
             </View>
         </ScrollView>
     );
 }
 
 function PlacesStep({ title, body }: { title: string; body: string }) {
+    const { t } = useTranslation();
     const [zoneLabel, setZoneLabel] = useState<string | null>(null);
     const [editingZone, setEditingZone] = useState(true);
 
@@ -420,7 +428,7 @@ function PlacesStep({ title, body }: { title: string; body: string }) {
                 <Text style={styles.title}>{title}</Text>
                 <Text style={[styles.body, { marginBottom: 20, alignSelf: 'center' }]}>{body}</Text>
 
-                <Text style={styles.placesLabel}>MI ZONA</Text>
+                <Text style={styles.placesLabel}>{t('onb.myZoneCaps')}</Text>
                 <View style={styles.placesCard}>
                     {editingZone ? (
                         <View style={{ padding: 12 }}>
@@ -430,12 +438,12 @@ function PlacesStep({ title, body }: { title: string; body: string }) {
                         <TouchableOpacity style={styles.zoneRow} onPress={() => setEditingZone(true)}>
                             <MapPin size={18} color={DS.amber} />
                             <Text style={styles.zoneText} numberOfLines={1}>{zoneLabel}</Text>
-                            <Text style={styles.zoneChange}>Cambiar</Text>
+                            <Text style={styles.zoneChange}>{t('common.change')}</Text>
                         </TouchableOpacity>
                     )}
                 </View>
 
-                <Text style={styles.placesLabel}>OTROS LUGARES (OPCIONAL)</Text>
+                <Text style={styles.placesLabel}>{t('onb.otherPlacesCaps')}</Text>
                 <View style={styles.placesCard}>
                     <TrackedPlacesEditor />
                 </View>

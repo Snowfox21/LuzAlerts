@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
+from app.i18n import request_text
 from app.limiter import limiter
 from app.models import FeedbackMessage
 from app.moderation_auth import utcnow
@@ -49,13 +50,13 @@ async def create_feedback(request: Request, body: FeedbackIn, db: AsyncSession =
     después; para el usuario ya está enviado."""
     text = re.sub(r"\s+\n", "\n", body.text).strip()
     if len(text) < 10:
-        raise HTTPException(status_code=422, detail="Escribí al menos 10 caracteres.")
+        raise HTTPException(status_code=422, detail=request_text(request, "error.feedback_too_short"))
     device_hash = _device_hash(body.device_id)
     today = (await db.execute(select(func.count(FeedbackMessage.id)).where(
         FeedbackMessage.device_hash == device_hash,
         FeedbackMessage.created_at > utcnow() - timedelta(days=1)))).scalar_one()
     if today >= settings.FEEDBACK_MAX_PER_DAY:
-        raise HTTPException(status_code=429, detail="Ya nos mandaste varios mensajes hoy. Probá mañana, por favor.")
+        raise HTTPException(status_code=429, detail=request_text(request, "error.feedback_too_many"))
     msg = FeedbackMessage(kind=body.kind, text=text, email=body.email,
                           tech=body.tech.model_dump(exclude_none=True) if body.tech else None,
                           device_hash=device_hash, created_at=utcnow())

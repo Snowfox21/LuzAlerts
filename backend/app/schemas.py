@@ -63,6 +63,7 @@ class UserCreate(BaseModel):
     notify_outages: bool | None = Field(default=None, description="Пуш о новых отключениях рядом.")
     notify_resolved: bool | None = Field(default=None, description="Пуш, когда свет вернулся.")
     notify_radius_m: int | None = Field(default=None, ge=1000, le=20000, description="Радиус уведомлений в метрах (1–20 км).")
+    locale: Literal["es", "en", "pt-BR"] | None = Field(default=None, description="Idioma de la app: los pushes salen en este idioma.")
 
 
 class UserOut(BaseModel):
@@ -75,6 +76,7 @@ class UserOut(BaseModel):
     notify_outages: bool = True
     notify_resolved: bool = True
     notify_radius_m: int = 5000
+    locale: str = "es"
     created_at: datetime
 
     model_config = {"from_attributes": True}

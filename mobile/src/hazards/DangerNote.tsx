@@ -2,14 +2,16 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AlertTriangle } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
+import { useTranslation } from '../i18n';
 
 /** «No te acerques…» — va en toda pantalla de averías (docs/design/averia.md). */
 export function DangerNote({ compact = false }: { compact?: boolean }) {
+    const { t } = useTranslation();
     return (
         <View style={[styles.box, compact && styles.compact]} accessibilityRole="alert">
             <AlertTriangle size={18} color={DS.redLight} />
             <Text style={styles.text}>
-                <Text style={styles.bold}>No te acerques.</Text> Un cable caído puede tener corriente aunque no haya luz. Si hay peligro, llamá al <Text style={styles.bold}>160</Text>.
+                <Text style={styles.bold}>{t('hazard.dangerBold')}</Text>{t('hazard.dangerBody')}<Text style={styles.bold}>160</Text>.
             </Text>
         </View>
     );

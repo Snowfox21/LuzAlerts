@@ -15,6 +15,7 @@ import { UpdateManifest } from '../src/update/manifest';
 import { UpdateSheet } from '../src/update/UpdateSheet';
 import { SELF_UPDATE_ENABLED } from '../src/update/distribution';
 import { installWebAlert } from '../src/utils/webAlert';
+import { loadStoredLanguage } from '../src/i18n';
 
 // Хосты, которые в разборе диплинка отбрасываются как домен, а не сегмент
 // пути: лендинг (App Links на Android) и PWA (luzalerts.lat/app, раньше
@@ -52,6 +53,12 @@ export default function RootLayout() {
     const [onboardingDone, setOnboardingDone] = useState(false);
 
     useDeviceSetup();
+
+    // En el teléfono el idioma elegido a mano se lee de AsyncStorage al
+    // arrancar (en la web ya se leyó antes del primer render).
+    useEffect(() => {
+        if (Platform.OS !== 'web') loadStoredLanguage();
+    }, []);
 
     useEffect(() => {
         if (Platform.OS === 'android') {

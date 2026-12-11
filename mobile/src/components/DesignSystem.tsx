@@ -3,6 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertTriangle, CalendarClock, CheckCircle2, UsersRound } from 'lucide-react-native';
 import { OutageSource, OutageStatus } from '../api/types';
+import { t, useTranslation } from '../i18n';
 
 export const DS = {
     bg: '#0F172A',
@@ -48,7 +49,7 @@ export function statusMeta(status: OutageStatus, source?: OutageSource) {
     if (source === OutageSource.CROWDSOURCE) {
         return {
             key: 'report',
-            label: 'REPORTADO',
+            label: t('status.reported').toUpperCase(),
             color: DS.violetLight,
             bg: 'rgba(168,85,247,0.15)',
             Icon: UsersRound,
@@ -59,7 +60,7 @@ export function statusMeta(status: OutageStatus, source?: OutageSource) {
         case OutageStatus.PLANNED:
             return {
                 key: 'planned',
-                label: 'PROGRAMADO',
+                label: t('status.planned').toUpperCase(),
                 color: DS.amber,
                 bg: 'rgba(251,191,36,0.15)',
                 Icon: CalendarClock,
@@ -67,7 +68,7 @@ export function statusMeta(status: OutageStatus, source?: OutageSource) {
         case OutageStatus.RESOLVED:
             return {
                 key: 'resolved',
-                label: 'RESUELTO',
+                label: t('status.resolved').toUpperCase(),
                 color: DS.greenLight,
                 bg: 'rgba(34,197,94,0.15)',
                 Icon: CheckCircle2,
@@ -76,7 +77,7 @@ export function statusMeta(status: OutageStatus, source?: OutageSource) {
         default:
             return {
                 key: 'active',
-                label: 'ACTIVO',
+                label: t('status.active').toUpperCase(),
                 color: DS.redLight,
                 bg: 'rgba(239,68,68,0.15)',
                 Icon: AlertTriangle,
@@ -85,6 +86,7 @@ export function statusMeta(status: OutageStatus, source?: OutageSource) {
 }
 
 export function StatusChip({ status, source }: { status: OutageStatus; source?: OutageSource }) {
+    useTranslation(); // re-render al cambiar el idioma
     const meta = statusMeta(status, source);
     return (
         <View style={[styles.chip, { backgroundColor: meta.bg }]}>

@@ -6,6 +6,7 @@ import { DS } from '../components/DesignSystem';
 import { categoryLabel, HazardCategory, HAZARD_COLOR, isTreeCategory } from './api';
 import { Fix, useLocationFix } from './useLocationFix';
 import { EXAMPLES } from './examples';
+import { useTranslation } from '../i18n';
 
 export type { Fix } from './useLocationFix';
 
@@ -21,6 +22,7 @@ export function CameraCapture({ category, onClose, onTaken }: {
     onTaken: (uri: string, takenAt: Date, fix: Fix) => void;
 }) {
     const { top, bottom } = useSafeAreaInsets();
+    const { t } = useTranslation();
     const { fix, error } = useLocationFix();
     const input = useRef<HTMLInputElement | null>(null);
     const [stale, setStale] = useState(false);
@@ -38,23 +40,23 @@ export function CameraCapture({ category, onClose, onTaken }: {
     return (
         <View style={[styles.screen, { paddingTop: top + 8, paddingBottom: bottom + 24 }]}>
             <View style={styles.top}>
-                <TouchableOpacity onPress={onClose} style={styles.close} accessibilityLabel="Cerrar"><X size={20} color="#fff" /></TouchableOpacity>
+                <TouchableOpacity onPress={onClose} style={styles.close} accessibilityLabel={t('common.close')}><X size={20} color="#fff" /></TouchableOpacity>
                 <View style={styles.cat}><Zap size={14} color={HAZARD_COLOR} /><Text style={styles.catText}>{categoryLabel(category)}</Text></View>
                 <View style={{ width: 40 }} />
             </View>
             <View style={styles.center}>
-                <View style={styles.tip}><AlertTriangle size={14} color="#fff" /><Text style={styles.tipText}>Sacala desde lejos</Text></View>
+                <View style={styles.tip}><AlertTriangle size={14} color="#fff" /><Text style={styles.tipText}>{t('camera.tip')}</Text></View>
                 <Image source={isTreeCategory(category) ? EXAMPLES.tree : EXAMPLES.cable} style={styles.example} />
-                <Text style={styles.exampleText}>Ejemplo: desde lejos, con la calle</Text>
-                {stale ? <Text style={styles.error}>Usá la cámara: la foto tiene que ser de recién.</Text> : null}
+                <Text style={styles.exampleText}>{t('camera.example')}</Text>
+                {stale ? <Text style={styles.error}>{t('camera.stale')}</Text> : null}
             </View>
             <View style={styles.loc}>
                 <MapPin size={14} color={fix ? DS.greenLight : DS.textMuted} />
-                <Text style={styles.locText}>{error ?? (fix ? `Ubicación lista${fix.accuracy != null ? ` · ±${Math.round(fix.accuracy)} m` : ''}` : 'Buscando ubicación…')}</Text>
+                <Text style={styles.locText}>{error ?? (fix ? `${t('camera.locReady')}${fix.accuracy != null ? ` · ±${Math.round(fix.accuracy)} m` : ''}` : t('camera.locating'))}</Text>
             </View>
             <TouchableOpacity style={[styles.primary, !fix && { opacity: 0.5 }]} disabled={!fix} onPress={() => input.current?.click()}>
                 <Camera size={19} color={DS.ink} />
-                <Text style={styles.primaryText}>Abrir la cámara</Text>
+                <Text style={styles.primaryText}>{t('camera.open')}</Text>
             </TouchableOpacity>
             <input ref={input} type="file" accept="image/*" capture="environment" onChange={onFile} style={{ display: 'none' }} />
         </View>
