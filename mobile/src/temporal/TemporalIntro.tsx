@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { SheetGrabber, useBackToClose, useSheetDrag } from '../components/SheetGestures';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Zap } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
@@ -63,19 +64,21 @@ export function MarkButton({ onPress }: { onPress: () => void }) {
 /** Hoja para quien ya usa la app: una vez por temporal. */
 export function TemporalSheet({ visible, onMark, onClose }: { visible: boolean; onMark: () => void; onClose: () => void }) {
     const { bottom, top } = useSafeAreaInsets();
+    const drag = useSheetDrag({ onDismiss: onClose, resetKey: visible });
+    useBackToClose(visible, onClose, { inModal: true });
     const { height } = useWindowDimensions();
     const { t } = useTranslation();
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
             <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
-            <View style={[styles.sheet, { paddingBottom: bottom + 16, maxHeight: height - top - 24 }]}>
-                <View style={styles.handle} />
+            <Animated.View style={[styles.sheet, { paddingBottom: bottom + 16, maxHeight: height - top - 24 }, drag.translateStyle]} onLayout={drag.onLayout}>
+                <SheetGrabber panHandlers={drag.panHandlers} onClose={onClose} sidePadding={20} />
                 <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false}>
                     <TemporalIntroContent compact />
                 </ScrollView>
                 <MarkButton onPress={onMark} />
                 <TouchableOpacity onPress={onClose} style={styles.later}><Text style={styles.laterText}>{t('common.notNow')}</Text></TouchableOpacity>
-            </View>
+            </Animated.View>
         </Modal>
     );
 }
@@ -98,7 +101,6 @@ const styles = StyleSheet.create({
     markText: { color: DS.ink, fontSize: 16, fontWeight: '800' },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
     sheet: { backgroundColor: DS.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, width: '100%', maxWidth: 560, alignSelf: 'center' },
-    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: '#475569', marginVertical: 12 },
     later: { alignItems: 'center', paddingVertical: 12 },
     laterText: { color: DS.textMuted, fontSize: 14 },
 });

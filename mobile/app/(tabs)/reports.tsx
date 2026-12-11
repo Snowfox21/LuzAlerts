@@ -3,6 +3,7 @@ import axios from 'axios';
 import {
     ActivityIndicator,
     Alert,
+    Animated,
     AppState,
     Keyboard,
     Modal,
@@ -21,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertTriangle, CheckCircle2, Info, LocateFixed, MapPin, RefreshCw, X } from 'lucide-react-native';
 import apiClient from '../../src/api/client';
 import { confirmAndResolveReport } from '../../src/api/reports';
+import { SheetGrabber, useBackToClose, useSheetDrag } from '../../src/components/SheetGestures';
 import { getOrCreateDeviceId } from '../../src/utils/device';
 import { addMyReportId, getMyReportIds } from '../../src/utils/myReports';
 import { ageMinutes, relativeTime } from '../../src/utils/date';
@@ -252,6 +254,14 @@ export default function ReportsScreen() {
         );
     }, [address, comment, coords, closeModal]);
 
+    // Arrastrar la hoja hacia abajo: con teclado abierto o con borrador vuelve a
+    // su lugar y handleRequestClose decide (cerrar teclado o preguntar).
+    const canDragClose = useCallback(() => !keyboardOpenRef.current && !Boolean(
+        address.department || address.city || address.barrio || address.street || address.house || comment || coords,
+    ), [address, comment, coords]);
+    const drag = useSheetDrag({ onDismiss: handleRequestClose, canDismiss: canDragClose, resetKey: modalVisible });
+    useBackToClose(modalVisible, handleRequestClose, { inModal: true });
+
     const handleSubmit = async () => {
         if (!address.city && !address.street && !coords) {
             Alert.alert(t('reports.incompleteTitle'), t('reports.incompleteBody'));
@@ -397,17 +407,19 @@ export default function ReportsScreen() {
 
             <Modal visible={modalVisible} animationType="slide" transparent onRequestClose={handleRequestClose}>
                 <View style={styles.modalRoot} onLayout={event => setSheetRootHeight(event.nativeEvent.layout.height)}>
-                    <TouchableOpacity style={styles.scrim} activeOpacity={1} onPress={closeModal} />
-                    <View style={[
+                    <TouchableOpacity style={styles.scrim} activeOpacity={1} onPress={handleRequestClose} />
+                    <Animated.View style={[
                         styles.sheet,
                         // La barra de navegación del teléfono tapaba "Confirmar reporte".
                         { paddingBottom: 24 + bottomInset },
                         keyboardUp && { height: '100%' as const, paddingBottom: keyboardOverlap + 12 },
-                    ]}>
-                        <View style={styles.handle} />
+                        drag.translateStyle,
+                    ]} onLayout={drag.onLayout}>
+                        {/* La X ya está en la cabecera de abajo: acá solo la barra. */}
+                        <SheetGrabber panHandlers={drag.panHandlers} style={styles.grabber} />
                         <View style={styles.sheetHeader}>
                             <Text style={styles.sheetTitle}>{t('reports.sheetTitle')}</Text>
-                            <IconButton onPress={closeModal}>
+                            <IconButton onPress={handleRequestClose}>
                                 <X size={22} color={DS.textMuted} />
                             </IconButton>
                         </View>
@@ -456,7 +468,7 @@ export default function ReportsScreen() {
                         <PrimaryButton onPress={handleSubmit} disabled={submitting} style={styles.submit}>
                             {submitting ? <ActivityIndicator color={DS.ink} /> : <Text style={styles.submitText}>{t('reports.confirm')}</Text>}
                         </PrimaryButton>
-                    </View>
+                    </Animated.View>
                 </View>
             </Modal>
         </View>
@@ -828,14 +840,8 @@ const styles = StyleSheet.create({
         paddingHorizontal: 24,
         paddingBottom: 24,
     },
-    handle: {
-        alignSelf: 'center',
-        width: 36,
-        height: 4,
-        borderRadius: 2,
-        backgroundColor: '#475569',
-        marginTop: 12,
-        marginBottom: 14,
+    grabber: {
+        marginBottom: 6,
     },
     sheetHeader: {
         flexDirection: 'row',

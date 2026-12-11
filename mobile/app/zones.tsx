@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
+    Animated,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -14,6 +15,7 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import { SheetGrabber, useBackToClose, useSheetDrag } from '../src/components/SheetGestures';
 import { Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, Home, MapPin, Plus, SlidersHorizontal } from 'lucide-react-native';
@@ -316,12 +318,14 @@ function PlaceSheet({ place, busy, onClose, onRadius, onRemove }: {
 }) {
     const { t } = useTranslation();
     const { bottom } = useSafeAreaInsets();
+    const drag = useSheetDrag({ onDismiss: onClose, resetKey: place?.id });
+    useBackToClose(place != null, onClose, { inModal: true });
     return (
         <Modal visible={place != null} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
             <View style={styles.sheetRoot}>
                 <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel={t('common.close')} />
-                <View style={[styles.sheet, { paddingBottom: bottom + 24 }]}>
-                    <View style={styles.handle} />
+                <Animated.View style={[styles.sheet, { paddingBottom: bottom + 24 }, drag.translateStyle]} onLayout={drag.onLayout}>
+                    <SheetGrabber panHandlers={drag.panHandlers} onClose={onClose} sidePadding={20} />
                     <Text style={styles.sheetTitle} numberOfLines={1}>{place?.label}</Text>
                     {/* Старый бэкенд radius_m не отдает и PATCH не знает — тогда только удалить. */}
                     {place?.radius_m != null && (
@@ -333,7 +337,7 @@ function PlaceSheet({ place, busy, onClose, onRadius, onRemove }: {
                     <TouchableOpacity style={styles.removeButton} onPress={onRemove} disabled={busy}>
                         {busy ? <ActivityIndicator color={DS.redLight} /> : <Text style={styles.removeText}>{t('zones.unfollowThis')}</Text>}
                     </TouchableOpacity>
-                </View>
+                </Animated.View>
             </View>
         </Modal>
     );
@@ -347,6 +351,8 @@ function NewPlaceSheet({ visible, used, onClose, onAdded }: {
     onAdded: (place: TrackedPlaceWithSettings) => void;
 }) {
     const { bottom } = useSafeAreaInsets();
+    const drag = useSheetDrag({ onDismiss: onClose, resetKey: visible });
+    useBackToClose(visible, onClose, { inModal: true });
     const [name, setName] = useState('');
     const [address, setAddress] = useState('');
     const [focused, setFocused] = useState<'name' | 'address' | null>(null);
@@ -383,8 +389,8 @@ function NewPlaceSheet({ visible, used, onClose, onAdded }: {
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
             <KeyboardAvoidingView style={styles.sheetRoot} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
                 <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel={t('common.close')} />
-                <View style={[styles.sheet, { paddingBottom: bottom + 24 }]}>
-                    <View style={styles.handle} />
+                <Animated.View style={[styles.sheet, { paddingBottom: bottom + 24 }, drag.translateStyle]} onLayout={drag.onLayout}>
+                    <SheetGrabber panHandlers={drag.panHandlers} onClose={onClose} sidePadding={20} />
                     <Text style={styles.sheetTitle}>{t('zones.newPlace')}</Text>
 
                     <View style={styles.field}>
@@ -433,7 +439,7 @@ function NewPlaceSheet({ visible, used, onClose, onAdded }: {
                     >
                         {saving ? <ActivityIndicator color={DS.ink} /> : null}
                     </PrimaryButton>
-                </View>
+                </Animated.View>
             </KeyboardAvoidingView>
         </Modal>
     );
@@ -581,16 +587,10 @@ const styles = StyleSheet.create({
         backgroundColor: DS.surface,
         borderTopLeftRadius: 20,
         borderTopRightRadius: 20,
-        paddingTop: 10,
+        // Arriba va la barra de 28 px de SheetGrabber (manija y X).
+        paddingTop: 0,
         paddingHorizontal: 20,
         gap: 16,
-    },
-    handle: {
-        alignSelf: 'center',
-        width: 36,
-        height: 4,
-        borderRadius: 2,
-        backgroundColor: '#475569',
     },
     sheetTitle: {
         color: DS.text,
