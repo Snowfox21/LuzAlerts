@@ -81,7 +81,7 @@ Vale para las tres tarjetas: corte o reporte, avería o zona del temporal, «Ac�
 
 ## Capturas
 
-> Pendientes: se exportan desde la página «Hojas y gestos» del lienzo de Claude Design y se suben a `docs/design/hojas-y-gestos/` antes de fusionar.
+Exportadas de la página «Hojas y gestos» del lienzo de Claude Design (11/12/2026).
 
 | Estado | Captura |
 |---|---|
