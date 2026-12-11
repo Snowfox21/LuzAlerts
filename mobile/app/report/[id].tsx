@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import apiClient from '../../src/api/client';
 import { confirmAndResolveReport, corroborateReport, getCorroborateErrorCopy, resolveReportHandlingErrors } from '../../src/api/reports';
 import { ReminderBanner, ReminderClosedNotice } from '../../src/report/ReminderBanner';
-import { dismissReminder, isReminderDismissed } from '../../src/utils/reminderDismissed';
+import { stillReport } from '../../src/temporal/api';
+import { isReminderDismissed } from '../../src/utils/reminderDismissed';
 import { ShareBlock } from '../../src/share/ShareBlock';
 import { AndeComplaintCard } from '../../src/ande/AndeComplaintCard';
 import { ClaimReport } from '../../src/ande/claimMessage';
@@ -30,6 +31,10 @@ interface Report {
     comment: string | null;
     confirmed: boolean;
     created_at: string;
+    // Última confirmación (vence 12 h después); null si nunca se confirmó.
+    last_confirmed_at?: string | null;
+    // "hay_luz": reporte «acá hay luz» del modo temporal (la pantalla cambia los textos).
+    kind?: 'sin_luz' | 'hay_luz';
     resolved: boolean;
     resolved_at: string | null;
     resolved_reason?: 'author' | 'auto' | null;
@@ -46,7 +51,9 @@ interface Report {
 // Desde cuántas horas de creado el reporte propio muestra el recordatorio
 // "¿Ya volvió la luz?". Coincide con REPORT_REMINDER_HOURS del backend, que
 // a esa misma hora manda el push.
-const REMINDER_AFTER_MS = 24 * 60 * 60 * 1000;
+const REMINDER_AFTER_MS = 10 * 60 * 60 * 1000;
+// Vence 12 h después de la última confirmación (REPORT_AUTO_RESOLVE_HOURS).
+const EXPIRES_AFTER_MS = 12 * 60 * 60 * 1000;
 
 // Столько независимых репортов в радиусе 500 м подтверждают отключение.
 // Значение совпадает с REPORT_THRESHOLD на бэкенде.
@@ -196,10 +203,21 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
         });
     };
 
-    const handleReminderNo = () => {
-        if (!report) return;
-        setReminderDismissed(true);
-        dismissReminder(report.id);
+    const [stilling, setStilling] = useState(false);
+    const handleReminderNo = async () => {
+        if (!report || stilling) return;
+        const reportId = report.id;
+        setStilling(true);
+        try {
+            // «Sigo sin luz» renueva las 12 h en el servidor. El aviso se va recién
+            // cuando el servidor lo aceptó: si falla, queda para reintentar.
+            const r = await stillReport(reportId);
+            setReport(prev => (prev?.id === reportId ? { ...prev, last_confirmed_at: r.last_confirmed_at } : prev));
+        } catch {
+            Alert.alert('No se pudo', 'Revisá la conexión y probá de nuevo.');
+        } finally {
+            setStilling(false);
+        }
     };
 
     const handleCorroborate = async () => {
@@ -345,8 +363,11 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
     const missing = threshold - confirmations;
     // El banner sale en el reporte propio que sigue abierto a las 24 h, se
     // llegue desde el push o desde la lista, hasta que el autor conteste.
-    const createdAt = parseApiDate(report.created_at);
-    const reminderDue = createdAt !== null && Date.now() - createdAt.getTime() >= REMINDER_AFTER_MS;
+    const createdAt = parseApiDate(report.last_confirmed_at ?? report.created_at);
+    const sinceMs = createdAt !== null ? Date.now() - createdAt.getTime() : 0;
+    const reminderDue = createdAt !== null && sinceMs >= REMINDER_AFTER_MS && sinceMs < EXPIRES_AFTER_MS;
+    const reminderHours = Math.floor(sinceMs / 3600000);
+    const reminderLeft = Math.max(1, Math.ceil((EXPIRES_AFTER_MS - sinceMs) / 3600000));
     const showReminder = reminder !== 'closed' && mine && !report.resolved && reminderDue && !reminderDismissed;
     const resolvedBadge = report.resolved_reason === 'auto' ? 'EXPIRADO' : 'CERRADO';
     const resolvedText = report.resolved_reason === 'author'
@@ -392,13 +413,13 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                         </View>
                     ) : null}
                 </View>
-                <Text style={styles.title}>Corte reportado</Text>
+                <Text style={styles.title}>{report.kind === 'hay_luz' ? 'Acá hay luz' : 'Corte reportado'}</Text>
                 <Text style={styles.subtitle}>{formatAddress(report)}</Text>
             </View>
 
             <View style={styles.cards}>
                 {showReminder ? (
-                    <ReminderBanner onYes={handleReminderYes} onNo={handleReminderNo} busy={resolving} />
+                    <ReminderBanner onYes={handleReminderYes} onNo={handleReminderNo} busy={resolving || stilling} hours={reminderHours} hoursLeft={reminderLeft} hayLuz={report.kind === 'hay_luz'} />
                 ) : null}
                 {reminder === 'closed' ? <ReminderClosedNotice /> : null}
 
@@ -457,7 +478,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                     <PrimaryButton onPress={handleResolve} disabled={resolving} style={styles.resolveButton}>
                         {resolving
                             ? <ActivityIndicator color={DS.ink} />
-                            : <Text style={styles.resolveButtonText}>Ya volvió la luz</Text>}
+                            : <Text style={styles.resolveButtonText}>{report.kind === 'hay_luz' ? 'Ya no hay luz' : 'Ya volvió la luz'}</Text>}
                     </PrimaryButton>
                 ) : corroborated ? (
                     <View style={styles.thanksNotice}>
@@ -475,13 +496,14 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                             : (
                                 <View style={styles.ctaRow}>
                                     <Zap size={18} color={DS.ink} />
-                                    <Text style={styles.resolveButtonText}>Yo también estoy sin luz</Text>
+                                    <Text style={styles.resolveButtonText}>{report.kind === 'hay_luz' ? 'Yo también tengo luz' : 'Yo también estoy sin luz'}</Text>
                                 </View>
                             )}
                     </PrimaryButton>
                 )}
 
-                {!report.resolved && report.share_url ? (
+                {/* «Acá hay luz» no se comparte por acá: los textos y la página son de cortes. */}
+                {!report.resolved && report.share_url && report.kind !== 'hay_luz' ? (
                     <View style={styles.shareSection}>
                         <Text style={styles.shareHeading}>Avisá a tus vecinos</Text>
                         <ShareBlock
@@ -496,7 +518,8 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                     </View>
                 ) : null}
 
-                {!report.resolved && (mine || (corroborated && ownPoint)) ? (
+                {/* El reclamo a la ANDE es por falta de luz: no para «acá hay luz». */}
+                {!report.resolved && report.kind !== 'hay_luz' && (mine || (corroborated && ownPoint)) ? (
                     <AndeComplaintCard
                         report={mine ? report : ownPoint!}
                         defaultScope={(report.confirmation_count ?? 0) >= 2 ? 'block' : 'house'}

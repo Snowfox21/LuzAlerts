@@ -36,7 +36,9 @@ async def report_share_page(
     """Страница метки для соседа, пришедшего по ссылке из WhatsApp."""
     result = await db.execute(select(UserReport).where(UserReport.share_code == share_code))
     report = result.scalar_one_or_none()
-    if report is None:
+    # «Acá hay luz» no tiene página para compartir: la página, sus textos y sus
+    # confirmaciones son de cortes (docs/design/modo-temporal.md).
+    if report is None or (report.kind or "sin_luz") != "sin_luz":
         raise HTTPException(status_code=404, detail="Reporte no encontrado")
 
     apply_auto_resolution(report)

@@ -6,7 +6,7 @@ from geoalchemy2.types import Geography
 from sqlalchemy import Boolean, literal, select, cast, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.crowdsource import check_and_confirm_reports
+from app.crowdsource import check_and_confirm_reports, refresh_nearby_reports
 from app.database import get_db
 from app.geocoding import reverse_geocode, forward_geocode
 from app.limiter import limiter
@@ -15,6 +15,7 @@ from app.report_lifecycle import (
     RESOLUTION_AUTHOR,
     active_report_clause,
     apply_auto_resolution,
+    utcnow_naive,
 )
 from app.public_report import to_public_report
 from app.report_zones import ZoneAnchor, reports_in_zone
@@ -96,8 +97,11 @@ async def create_report(request: Request, payload: ReportCreate, db: AsyncSessio
         street=payload.street,
         house=payload.house,
         comment=payload.comment,
+        kind=payload.kind,
     )
 
+    # Un reporte nuevo confirma a los del mismo tipo cerca (renueva sus 12 h).
+    await refresh_nearby_reports(db, report)
     # Umbral: se confirma toda la zona (la ciudad o, en Asunción, el barrio).
     await check_and_confirm_reports(db, report)
     await db.refresh(report)
@@ -118,6 +122,7 @@ async def _insert_report(
     street: Optional[str] = None,
     house: Optional[str] = None,
     comment: Optional[str] = None,
+    kind: str = "sin_luz",
 ) -> UserReport:
     """Вставить метку. Общее тело для create_report и corroborate_report.
 
@@ -137,6 +142,7 @@ async def _insert_report(
         house=house,
         comment=comment,
         share_code=generate_share_code(),
+        kind=kind,
     )
     db.add(report)
     await db.commit()
@@ -183,7 +189,7 @@ async def corroborate_report(
     # y, por lo tanto, si esta persona ya tiene un reporte en ella.
     geo = await reverse_geocode(lat, lon)
     zone = await reports_in_zone(
-        db, ZoneAnchor(lat, lon, city=geo.get("city"), barrio=geo.get("barrio"))
+        db, ZoneAnchor(lat, lon, city=geo.get("city"), barrio=geo.get("barrio"), kind=target.kind or "sin_luz")
     )
     own_report = next((r for r in zone if r.user_id == user.id), None)
 
@@ -198,13 +204,47 @@ async def corroborate_report(
             barrio=geo.get("barrio"),
             street=geo.get("street"),
             comment="Confirmado desde un reporte compartido",
+            kind=target.kind or "sin_luz",
         )
+    # Confirmar renueva el vencimiento del reporte original, pero solo desde cerca
+    # (el mismo radio que refresh_nearby_reports): desde otra ciudad no se lo
+    # mantiene vivo.
+    from app.crowdsource import CONFIRM_RADIUS_M
+    from math import asin, cos, radians, sin, sqrt
+    dlat, dlon = radians(target.latitude - lat), radians(target.longitude - lon)
+    a = sin(dlat / 2) ** 2 + cos(radians(lat)) * cos(radians(target.latitude)) * sin(dlon / 2) ** 2
+    # Uno ya vencido (aunque el mantenimiento todavía no lo cerró) no revive.
+    apply_auto_resolution(target)
+    if target.resolved_at is None and 6371000 * 2 * asin(sqrt(a)) <= CONFIRM_RADIUS_M.get(target.kind or "sin_luz", 1500):
+        target.last_confirmed_at = utcnow_naive()
+        await db.commit()
+    # Desde donde está ahora (lat/lon enviados), no desde un reporte suyo viejo
+    # que reports_in_zone pudo reutilizar en otra punta de la ciudad.
+    await refresh_nearby_reports(db, own_report, at=(lat, lon))
     await check_and_confirm_reports(db, own_report)
 
     # Отдаем исходную метку: клиент показывает обновленный счетчик именно
     # на ней, на нее же он пришел по ссылке.
     await db.refresh(target)
     return _attach_is_mine(apply_auto_resolution(target), False)
+
+
+@router.post("/{report_id}/still", response_model=ReportOut)
+async def still_report(report_id: int, payload: ReportResolve, db: AsyncSession = Depends(get_db)):
+    """El autor contesta «Sigo sin luz» (o «Sigue habiendo luz»): renueva las 12 h."""
+    report = (await db.execute(select(UserReport).where(UserReport.id == report_id))).scalar_one_or_none()
+    if report is None:
+        raise HTTPException(status_code=404, detail="Reporte no encontrado")
+    owner = await db.get(User, report.user_id)
+    if owner is None or owner.device_id != payload.device_id:
+        raise HTTPException(status_code=403, detail="Solo el autor puede confirmar este reporte")
+    apply_auto_resolution(report)
+    if report.resolved_at is not None:
+        raise HTTPException(status_code=409, detail="El reporte ya está cerrado")
+    report.last_confirmed_at = utcnow_naive()
+    await db.commit()
+    await db.refresh(report)
+    return _attach_is_mine(report, True)
 
 
 @router.post("/{report_id}/resolve", response_model=ReportOut)
@@ -256,7 +296,8 @@ async def get_report_by_share_code(share_code: str, db: AsyncSession = Depends(g
     """
     result = await db.execute(select(UserReport).where(UserReport.share_code == share_code))
     report = result.scalar_one_or_none()
-    if report is None:
+    # Como /r/{code}: «acá hay luz» no se comparte.
+    if report is None or (report.kind or "sin_luz") != "sin_luz":
         raise HTTPException(status_code=404, detail="Reporte no encontrado")
     return to_public_report(apply_auto_resolution(report))
 
@@ -306,6 +347,7 @@ async def get_reports_in_area(
     latitude: Optional[float] = Query(None),
     longitude: Optional[float] = Query(None),
     radius_m: int = Query(1000),
+    kind: str = Query("sin_luz", description='"sin_luz" (por defecto, lo que esperan las versiones viejas), "hay_luz" o "all".'),
     device_id: Optional[str] = Query(
         None, description="ID устройства. Свои метки вернутся с is_mine=true."
     ),
@@ -318,6 +360,8 @@ async def get_reports_in_area(
     чтобы не ждать очередного прогона фоновой задачи.
     """
     q = select(UserReport).where(active_report_clause())
+    if kind != "all":
+        q = q.where(UserReport.kind == kind)
 
     if latitude is not None and longitude is not None:
         point = ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)

@@ -344,7 +344,7 @@ async def test_auto_resolve_task_closes_expired(client: AsyncClient, db, mock_ge
     assert closed >= 1
 
     row = await _get_report_row(db, report["id"])
-    assert row.resolved_at == expires_at(row.created_at)
+    assert row.resolved_at == expires_at(row)
     assert row.resolved_reason == "auto"
     assert row.is_active is False
 

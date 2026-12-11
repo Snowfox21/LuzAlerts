@@ -38,10 +38,30 @@ REJECT_REASONS = {
 FLAG_REASONS = {"se_ve_mi_casa", "persona", "no_es_averia", "ya_no_esta", "otro"}
 
 
+def storm_active_clause(now=None):
+    """¿Hay un temporal en curso? (docs/design/modo-temporal.md)
+
+    Una zona roja de medios dentro de su vida: publicada, o quitada porque volvió
+    la luz en esa ciudad (reviewed_by="auto:restored"). Las zonas verdes viven
+    solo mientras esto sea cierto.
+    """
+    from sqlalchemy import exists
+    from sqlalchemy.orm import aliased
+    now = now or utcnow()
+    red = aliased(HazardReport)
+    return exists().where(
+        red.source == "media", red.kind == "zone",
+        or_(red.status == HazardStatus.published, red.reviewed_by == "auto:restored"),
+        func.coalesce(red.refreshed_at, red.published_at) > now - timedelta(hours=settings.HAZARD_MEDIA_HOURS),
+    )
+
+
 def visible_hazard_clause(now=None):
     """Publicada, sin ocultar por denuncias, abierta y dentro de su vida."""
     now = now or utcnow()
     return and_(
+        # Las zonas verdes («volvió la luz») solo mientras dura el temporal.
+        or_(HazardReport.kind != "power", storm_active_clause(now)),
         HazardReport.status == HazardStatus.published,
         HazardReport.hidden_by_flags.is_(False),
         HazardReport.resolved_at.is_(None),

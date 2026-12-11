@@ -119,6 +119,12 @@ class UserReport(Base):
     # Cuándo se le mandó al autor el recordatorio "¿Volvió la luz?". Se manda
     # una sola vez por reporte; NULL = todavía no. Naive UTC.
     reminder_sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # "sin_luz" (el de siempre) o "hay_luz" (modo temporal, docs/design/modo-temporal.md).
+    kind: Mapped[str] = mapped_column(String(16), default="sin_luz", server_default="sin_luz", index=True)
+    # Última confirmación: otro vecino que reporta lo mismo en la zona, o el autor
+    # que contesta «Sigo sin luz». El reporte vence REPORT_AUTO_RESOLVE_HOURS
+    # después de esto (o de created_at, si nunca se confirmó). Naive UTC.
+    last_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     # Публичный код метки для ссылки вида /r/{share_code}. Наружу отдается
     # он, а не id: последовательный id позволил бы перебором вычитать все

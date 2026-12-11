@@ -56,10 +56,12 @@ class ZoneAnchor:
     longitude: float
     city: str | None = None
     barrio: str | None = None
+    # «sin luz» y «hay luz» no se mezclan: cada uno tiene sus zonas y su conteo.
+    kind: str = "sin_luz"
 
     @classmethod
     def from_report(cls, report: UserReport) -> "ZoneAnchor":
-        return cls(report.latitude, report.longitude, report.city, report.barrio)
+        return cls(report.latitude, report.longitude, report.city, report.barrio, report.kind or "sin_luz")
 
 
 def in_same_zone(anchor: ZoneAnchor, other: UserReport, distance_m: float) -> bool:
@@ -97,6 +99,7 @@ async def reports_in_zone(db: AsyncSession, anchor: ZoneAnchor) -> list[UserRepo
         await db.execute(
             select(UserReport, ST_Distance(location, point).label("distance_m")).where(
                 active_report_clause(),
+                UserReport.kind == anchor.kind,
                 ST_DWithin(location, point, search_radius),
             )
         )

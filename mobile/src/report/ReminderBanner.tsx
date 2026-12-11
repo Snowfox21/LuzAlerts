@@ -4,22 +4,27 @@ import { CheckCircle2, Clock3 } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 
 /**
- * Recordatorio de 24 h en el reporte propio: "¿Ya volvió la luz?".
- * Especificación: docs/design/recordatorio-reporte.md.
+ * Recordatorio en el reporte propio antes de que venza: «¿Sigue sin luz?».
+ * Especificación: docs/design/modo-temporal.md (12 h desde la última confirmación).
  */
-export function ReminderBanner({ onYes, onNo, busy = false }: {
+export function ReminderBanner({ onYes, onNo, busy = false, hours, hoursLeft, hayLuz = false }: {
     onYes: () => void;
     onNo: () => void;
     busy?: boolean;
+    hours: number;
+    hoursLeft: number;
+    /** Reporte «acá hay luz»: las preguntas van al revés. */
+    hayLuz?: boolean;
 }) {
+    const title = hayLuz ? '¿Sigue habiendo luz?' : '¿Sigue sin luz?';
     return (
-        <View style={styles.banner} accessibilityRole="summary" accessibilityLabel="¿Ya volvió la luz?">
+        <View style={styles.banner} accessibilityRole="summary" accessibilityLabel={title}>
             <View style={styles.row}>
                 <Clock3 size={20} color={DS.amber} />
                 <View style={styles.texts}>
-                    <Text style={styles.title}>¿Ya volvió la luz?</Text>
+                    <Text style={styles.title}>{title}</Text>
                     <Text style={styles.body}>
-                        Reportaste este corte hace 24 h. Si ya tenés luz, cerralo así el mapa queda al día para tus vecinos.
+                        {hayLuz ? `Marcaste que había luz hace ${hours} h.` : `Reportaste este corte hace ${hours} h.`} Si nadie lo confirma, en {hoursLeft <= 1 ? '1 h' : `${hoursLeft} h`} se quita del mapa.
                     </Text>
                 </View>
             </View>
@@ -31,7 +36,7 @@ export function ReminderBanner({ onYes, onNo, busy = false }: {
                     activeOpacity={0.8}
                     accessibilityRole="button"
                 >
-                    {busy ? <ActivityIndicator color={DS.ink} /> : <Text style={styles.yesText}>Sí, ya volvió</Text>}
+                    {busy ? <ActivityIndicator color={DS.ink} /> : <Text style={styles.yesText}>{hayLuz ? 'Ya no hay luz' : 'Sí, ya volvió'}</Text>}
                 </TouchableOpacity>
                 <TouchableOpacity
                     style={[styles.button, styles.no]}
@@ -40,7 +45,7 @@ export function ReminderBanner({ onYes, onNo, busy = false }: {
                     activeOpacity={0.8}
                     accessibilityRole="button"
                 >
-                    <Text style={styles.noText}>Todavía no</Text>
+                    <Text style={styles.noText}>{hayLuz ? 'Sí, sigue habiendo' : 'Sigo sin luz'}</Text>
                 </TouchableOpacity>
             </View>
         </View>

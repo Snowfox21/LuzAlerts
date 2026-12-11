@@ -180,6 +180,8 @@ class ReportCreate(BaseModel):
     street: str | None = None
     house: str | None = None
     comment: str | None = None
+    # "hay_luz" solo en modo temporal (docs/design/modo-temporal.md).
+    kind: Literal["sin_luz", "hay_luz"] = "sin_luz"
 
 
 class ReportResolve(BaseModel):
@@ -230,8 +232,18 @@ class ReportOut(BaseModel):
         default=None,
         description="Публичный код метки. null у меток, созданных до миграции 0005.",
     )
+    kind: str = Field(default="sin_luz", description='"sin_luz" o "hay_luz" (modo temporal).')
+    last_confirmed_at: datetime | None = Field(
+        default=None, description="Última confirmación; vence REPORT_AUTO_RESOLVE_HOURS después (o de created_at)."
+    )
 
     model_config = {"from_attributes": True}
+
+    @computed_field(description="Cuándo vence si nadie lo confirma (naive UTC, como created_at).")
+    @property
+    def expires_at(self) -> datetime:
+        from app.report_lifecycle import auto_resolve_after
+        return (self.last_confirmed_at or self.created_at) + auto_resolve_after()
 
     @computed_field(description="true, если метка закрыта (автором или по сроку)")
     @property

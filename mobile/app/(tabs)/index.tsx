@@ -23,6 +23,11 @@ import { HazardCard } from '../../src/hazards/HazardCard';
 import { HazardMarkerIcon } from '../../src/hazards/HazardMarker';
 import { ReportChooser } from '../../src/hazards/ReportChooser';
 import { WhatsNewSheet } from '../../src/news/WhatsNewSheet';
+import { fetchHayLuz, HayLuzReport, isPowerZone, isStormActive, markStormSeen, POWER_COLOR, stormKey, stormSheetSeen, takePendingMark } from '../../src/temporal/api';
+import { PowerMarkerIcon } from '../../src/temporal/PowerMarker';
+import { TemporalSheet } from '../../src/temporal/TemporalIntro';
+import { HayLuzMarkSheet } from '../../src/temporal/HayLuzMarkSheet';
+import { HayLuzCard } from '../../src/temporal/HayLuzCard';
 import { markNewsSeen, shouldShowNews } from '../../src/news/news';
 import { clearDeferred, isDeferred } from '../../src/utils/permissionsDeferred';
 import { distanceMeters } from '../../src/utils/geo';
@@ -80,6 +85,29 @@ export default function MapScreen() {
     // Averías publicadas (docs/design/averia.md) y la elegida en el mapa.
     const [hazards, setHazards] = useState<Hazard[]>([]);
     const zones = useMemo(() => hazards.filter(isZone), [hazards]);
+    // Modo temporal (docs/design/modo-temporal.md): zonas verdes y «acá hay luz».
+    const powerZones = useMemo(() => hazards.filter(isPowerZone), [hazards]);
+    const allZones = useMemo(() => [...zones, ...powerZones], [zones, powerZones]);
+    const storm = useMemo(() => isStormActive(hazards), [hazards]);
+    const [hayLuz, setHayLuz] = useState<HayLuzReport[]>([]);
+    const [selectedHayLuz, setSelectedHayLuz] = useState<HayLuzReport | null>(null);
+    const [markOpen, setMarkOpen] = useState(false);
+    const [stormOpen, setStormOpen] = useState(false);
+    const pendingMarkRef = useRef(false);
+    // «Tengo luz, marcarlo» en el onboarding: al llegar al mapa se abre la hoja.
+    useEffect(() => {
+        takePendingMark().then(v => { if (v) { pendingMarkRef.current = true; setMarkOpen(true); } });
+    }, []);
+    // Hoja «Modo temporal»: una vez por temporal.
+    useEffect(() => {
+        const key = stormKey(hazards);
+        if (!key) return;
+        stormSheetSeen(key).then(seen => {
+            if (seen) return;
+            if (pendingMarkRef.current) { markStormSeen(key); return; }
+            setStormOpen(true);
+        });
+    }, [hazards]);
     const [selectedHazard, setSelectedHazard] = useState<Hazard | null>(null);
     const [chooserOpen, setChooserOpen] = useState(false);
     const [newsOpen, setNewsOpen] = useState(false);
@@ -183,6 +211,13 @@ export default function MapScreen() {
             } catch (err) {
                 console.warn('Error fetching hazards:', err);
             }
+            try {
+                const list = await fetchHayLuz();
+                setHayLuz(list);
+                setSelectedHayLuz(prev => (prev ? list.find(r => r.id === prev.id) ?? null : null));
+            } catch (err) {
+                console.warn('Error fetching hay luz:', err);
+            }
             setDataTick(t => t + 1);
         } catch (error) {
             console.error('General error fetching data for map:', error);
@@ -282,7 +317,7 @@ export default function MapScreen() {
     const nearbyCounts = useMemo(
         () => (areaCounts && userPoint
             // Las zonas afectadas no son un punto: no cuentan en «Cerca tuyo».
-            ? { ...areaCounts, averias: countHazardsNearby(userPoint.latitude, userPoint.longitude, hazards.filter(h => !isZone(h))) }
+            ? { ...areaCounts, averias: countHazardsNearby(userPoint.latitude, userPoint.longitude, hazards.filter(h => (h.kind ?? 'point') === 'point')) }
             : null),
         [areaCounts, hazards, userPoint],
     );
@@ -292,7 +327,7 @@ export default function MapScreen() {
     const tipCheckedRef = useRef(false);
     useEffect(() => {
         if (tipCheckedRef.current || !userPoint || hazards.length === 0) return;
-        const near = hazards.find(h => distanceMeters(userPoint.latitude, userPoint.longitude, h.latitude, h.longitude) <= NEARBY_RADIUS_M);
+        const near = hazards.find(h => (h.kind ?? 'point') === 'point' && distanceMeters(userPoint.latitude, userPoint.longitude, h.latitude, h.longitude) <= NEARBY_RADIUS_M);
         if (!near) return;
         tipCheckedRef.current = true;
         AsyncStorage.getItem(HAZARD_TIP_KEY).then(seen => { if (!seen) setHazardTip(near); }).catch(() => {});
@@ -400,9 +435,9 @@ export default function MapScreen() {
 
     // Franja de zonas: aleja el mapa hasta que se vean todas.
     const showAllZones = () => {
-        if (zones.length === 0) return;
+        if (allZones.length === 0) return;
         let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
-        for (const z of zones) {
+        for (const z of allZones) {
             const dLat = (z.radius_m ?? 4000) / 111320;
             const dLon = dLat / Math.cos((z.latitude * Math.PI) / 180);
             minLat = Math.min(minLat, z.latitude - dLat); maxLat = Math.max(maxLat, z.latitude + dLat);
@@ -493,8 +528,9 @@ export default function MapScreen() {
                     // Un toque dentro de una zona afectada abre su tarjeta («Tocá un
                     // círculo para ver más»); con varias superpuestas, la más chica.
                     const at = e.nativeEvent.coordinate;
+                    setSelectedHayLuz(null);
                     const zone = at
-                        ? zones
+                        ? allZones
                             .filter(z => distanceMeters(at.latitude, at.longitude, z.latitude, z.longitude) <= (z.radius_m ?? 4000))
                             .sort((a, b) => (a.radius_m ?? 4000) - (b.radius_m ?? 4000))[0]
                         : undefined;
@@ -526,6 +562,7 @@ export default function MapScreen() {
                             onPress={e => {
                                 e.stopPropagation();
                                 setSelectedHazard(null);
+                                setSelectedHayLuz(null);
                                 setSelectedOutage(outage);
                             }}
                         >
@@ -558,6 +595,39 @@ export default function MapScreen() {
                         lineDashPattern={[6, 5]}
                     />
                 ))}
+                {/* Zonas verdes: volvió la luz según medios (más transparentes que las rojas). */}
+                {powerZones.map(zone => (
+                    <Circle
+                        key={`power-${zone.id}`}
+                        center={{ latitude: zone.latitude, longitude: zone.longitude }}
+                        radius={zone.radius_m ?? 1200}
+                        fillColor="rgba(34,197,94,0.06)"
+                        strokeColor="rgba(74,222,128,0.5)"
+                        strokeWidth={1.5}
+                        lineDashPattern={[6, 5]}
+                    />
+                ))}
+                {hayLuz.map(r => (
+                    <Marker
+                        key={`hayluz-${r.id}`}
+                        coordinate={{ latitude: r.latitude, longitude: r.longitude }}
+                        anchor={{ x: 0.5, y: 0.5 }}
+                        centerOffset={{ x: 0, y: 0 }}
+                        tracksViewChanges={tracksChanges}
+                        onPress={e => {
+                            e.stopPropagation();
+                            setSelectedOutage(null);
+                            setSelectedHazard(null);
+                            setSelectedHayLuz(r);
+                        }}
+                    >
+                        <View style={styles.markerWrap}>
+                            <View style={selectedHayLuz?.id === r.id && { transform: [{ scale: MARKER_SELECTED_SCALE }] }}>
+                                <PowerMarkerIcon size={MARKER_SQUARE} iconSize={MARKER_ICON} selected={selectedHayLuz?.id === r.id} />
+                            </View>
+                        </View>
+                    </Marker>
+                ))}
                 {hazards.map(hazard => {
                     const selected = selectedHazard?.id === hazard.id;
                     return (
@@ -574,12 +644,15 @@ export default function MapScreen() {
                             onPress={e => {
                                 e.stopPropagation();
                                 setSelectedOutage(null);
+                                setSelectedHayLuz(null);
                                 setSelectedHazard(hazard);
                             }}
                         >
                             <View style={styles.markerWrap}>
                                 <View style={selected && { transform: [{ scale: MARKER_SELECTED_SCALE }] }}>
-                                    <HazardMarkerIcon size={MARKER_SQUARE} iconSize={MARKER_ICON} selected={selected} />
+                                    {hazard.kind === 'power'
+                                        ? <PowerMarkerIcon size={MARKER_SQUARE} iconSize={MARKER_ICON} selected={selected} />
+                                        : <HazardMarkerIcon size={MARKER_SQUARE} iconSize={MARKER_ICON} selected={selected} />}
                                 </View>
                             </View>
                         </Marker>
@@ -607,7 +680,7 @@ export default function MapScreen() {
                 />
             )}
 
-            {zones.length > 0 && topBarHeight > 0 && (
+            {allZones.length > 0 && topBarHeight > 0 && (
                 <TouchableOpacity
                     activeOpacity={0.85}
                     onPress={showAllZones}
@@ -619,10 +692,12 @@ export default function MapScreen() {
                     </View>
                     <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={styles.zoneBannerTitle} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
-                            {zoneBannerTitle(zones)}
+                            {zones.length > 0 ? zoneBannerTitle(zones) : powerBannerTitle(powerZones)}
                         </Text>
                         <Text style={styles.zoneBannerText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
-                            Según medios. Tocá un círculo para ver más.
+                            {powerZones.length > 0 && zones.length > 0
+                                ? `Ya volvió la luz en ${powerPlaces(powerZones)}, según medios.`
+                                : 'Según medios. Tocá un círculo para ver más.'}
                         </Text>
                     </View>
                     <ChevronRight size={16} color="#FECACA" />
@@ -666,18 +741,41 @@ export default function MapScreen() {
                         <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Zona afectada</Text>
                     </View>
                 )}
+                {(storm || hayLuz.length > 0) && (
+                    <>
+                        <View style={styles.legendItem}>
+                            <View style={[styles.legendZone, styles.legendPowerZone]} />
+                            <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Volvió la luz</Text>
+                        </View>
+                        <View style={styles.legendItem}>
+                            <PowerMarkerIcon size={13} iconSize={8} />
+                            <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Hay luz (vecino)</Text>
+                        </View>
+                    </>
+                )}
             </View>
 
             <View
                 style={[
                     styles.fabs,
                     { bottom: tabBarHeight + 24 },
-                    (selectedOutage || selectedHazard) && !sideSheet && { bottom: sheetHeight + 16 },
+                    (selectedOutage || selectedHazard || selectedHayLuz) && !sideSheet && { bottom: sheetHeight + 16 },
                 ]}
             >
                 <IconButton style={styles.locateButton} onPress={centerOnUser}>
                     <LocateFixed size={21} color={DS.text} />
                 </IconButton>
+                {storm && (
+                    <TouchableOpacity
+                        style={[styles.reportButton, styles.powerButton]}
+                        onPress={() => setMarkOpen(true)}
+                        activeOpacity={0.85}
+                        accessibilityLabel="Marcar que acá hay luz"
+                    >
+                        <Zap size={20} color={DS.ink} fill={DS.ink} />
+                        <Text style={styles.reportButtonText}>Hay luz</Text>
+                    </TouchableOpacity>
+                )}
                 <TouchableOpacity
                     style={styles.reportButton}
                     onPress={() => setChooserOpen(true)}
@@ -687,6 +785,36 @@ export default function MapScreen() {
                     <Text style={styles.reportButtonText}>Sin luz</Text>
                 </TouchableOpacity>
             </View>
+
+            {selectedHayLuz && !selectedHazard && (
+                <View
+                    style={[
+                        styles.sheet,
+                        { maxHeight: windowHeight * SHEET_MAX_HEIGHT_RATIO },
+                        sideSheet && [
+                            styles.sideSheet,
+                            { width: Math.min(windowWidth * SIDE_SHEET_WIDTH_RATIO, SIDE_SHEET_MAX_WIDTH) },
+                        ],
+                    ]}
+                    onLayout={e => setSheetHeight(e.nativeEvent.layout.height)}
+                >
+                    <View style={styles.handle} />
+                    <ScrollView style={styles.sheetBody} contentContainerStyle={styles.hazardSheetBody} bounces={false}>
+                        <HayLuzCard
+                            key={selectedHayLuz.id}
+                            report={selectedHayLuz}
+                            onChange={updated => {
+                                setSelectedHayLuz(prev => (prev?.id === updated.id ? updated : prev));
+                                setHayLuz(list => list.map(r => (r.id === updated.id ? updated : r)));
+                            }}
+                            onClosed={id => {
+                                setSelectedHayLuz(null);
+                                if (selectedHayLuz.is_mine) setHayLuz(list => list.filter(r => r.id !== id));
+                            }}
+                        />
+                    </ScrollView>
+                </View>
+            )}
 
             {selectedHazard && (
                 <View
@@ -718,7 +846,7 @@ export default function MapScreen() {
             )}
 
             {hazardTip && !newsOpen && !selectedHazard && !selectedOutage && (
-                <View style={[styles.tip, { top: zoneBannerTop + (zones.length > 0 ? 64 : 0) }]}>
+                <View style={[styles.tip, { top: zoneBannerTop + (allZones.length > 0 ? 64 : 0) }]}>
                     <Text style={styles.tipTitle}>Una avería cerca tuyo</Text>
                     <Text style={styles.tipText}>La mandó un vecino con foto y la revisamos. Tocala para verla. No te acerques.</Text>
                     <View style={styles.tipActions}>
@@ -734,7 +862,32 @@ export default function MapScreen() {
                 </View>
             )}
 
-            <WhatsNewSheet visible={newsOpen} onClose={() => { setNewsOpen(false); markNewsSeen(); }} />
+            {/* «Modo temporal» va antes que las novedades. */}
+            <WhatsNewSheet visible={newsOpen && !stormOpen && !markOpen} onClose={() => { setNewsOpen(false); markNewsSeen(); }} />
+            <TemporalSheet
+                visible={stormOpen}
+                onMark={() => {
+                    const key = stormKey(hazards);
+                    if (key) markStormSeen(key);
+                    setStormOpen(false);
+                    setMarkOpen(true);
+                }}
+                onClose={() => {
+                    const key = stormKey(hazards);
+                    if (key) markStormSeen(key);
+                    setStormOpen(false);
+                }}
+            />
+            <HayLuzMarkSheet
+                visible={markOpen}
+                onClose={() => setMarkOpen(false)}
+                onMarked={r => {
+                    setHayLuz(list => [r, ...list.filter(x => x.id !== r.id)]);
+                    setSelectedOutage(null);
+                    setSelectedHazard(null);
+                    setSelectedHayLuz(r);
+                }}
+            />
 
             <ReportChooser
                 visible={chooserOpen}
@@ -781,6 +934,16 @@ export default function MapScreen() {
             )}
         </View>
     );
+}
+
+// Solo zonas verdes (las rojas ya se quitaron): «Temporal: volvió la luz en 3 barrios».
+function powerPlaces(zones: Hazard[]): string {
+    const n = zones.length;
+    const barrios = zones.every(z => !!z.barrio);
+    return `${n} ${barrios ? (n === 1 ? 'barrio' : 'barrios') : (n === 1 ? 'zona' : 'zonas')}`;
+}
+function powerBannerTitle(zones: Hazard[]): string {
+    return `Temporal: volvió la luz en ${powerPlaces(zones)}`;
 }
 
 // «Temporal: problemas en 2 zonas»: la palabra sale del título de la nota.
@@ -907,6 +1070,8 @@ const styles = StyleSheet.create({
         borderColor: '#F87171',
         backgroundColor: 'rgba(239,68,68,0.18)',
     },
+    legendPowerZone: { borderColor: POWER_COLOR, backgroundColor: 'rgba(34,197,94,0.12)' },
+    powerButton: { backgroundColor: POWER_COLOR, shadowColor: POWER_COLOR },
     zoneBanner: {
         flexDirection: 'row',
         alignItems: 'center',
