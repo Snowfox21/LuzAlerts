@@ -137,6 +137,7 @@ export function useBackToClose(open: boolean, onClose: () => void, { inModal = f
 
         if (Platform.OS === 'android') {
             if (inModal) return;
+            // BackHandler llama primero al último que se suscribió: la hoja de arriba.
             const sub = BackHandler.addEventListener('hardwareBackPress', () => {
                 latest.current();
                 return true;
@@ -145,39 +146,86 @@ export function useBackToClose(open: boolean, onClose: () => void, { inModal = f
         }
 
         if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-
-        // Se copia el estado actual del historial: el navegador de expo-router
-        // guarda ahí su id y así no toma la entrada nueva por otra pantalla. Si
-        // arriba ya hay una entrada nuestra (se volvió a esta pantalla con la
-        // tarjeta abierta), se reusa.
-        let closedByBack = false;
-        const href = window.location.href;
-        if (!window.history.state?.luzSheet) {
-            window.history.pushState({ ...(window.history.state ?? {}), luzSheet: true }, '');
-        }
-        const onPop = () => {
-            closedByBack = true;
-            latest.current();
-        };
-        const onKey = (e: KeyboardEvent) => {
-            if (!inModal && e.key === 'Escape') latest.current();
-        };
-        window.addEventListener('popstate', onPop);
-        window.addEventListener('keydown', onKey);
-        return () => {
-            window.removeEventListener('popstate', onPop);
-            window.removeEventListener('keydown', onKey);
-            if (closedByBack) return;
-            // Cerrada de otra forma: se saca la entrada que se agregó. Después
-            // del render, y solo si seguimos en la misma dirección: si el cierre
-            // vino con una navegación (una opción de la hoja abre otra
-            // pantalla), un back() la desharía.
-            setTimeout(() => {
-                if (window.location.href === href && window.history.state?.luzSheet) window.history.back();
-            }, 0);
-        };
+        return webOverlays.add({ close: () => latest.current(), escape: !inModal });
     }, [open, inModal]);
 }
+
+/**
+ * Pila de hojas abiertas en la PWA. Mientras haya alguna, arriba del historial
+ * hay UNA entrada nuestra (`luzSheet`); «atrás» la consume y cierra solo la hoja
+ * de arriba. Si la hoja no se cierra (el formulario con borrador pregunta y la
+ * persona sigue), la entrada se vuelve a poner. Cuando la última hoja se cierra
+ * de otra forma, se saca la entrada con history.back().
+ */
+type WebOverlay = { close: () => void; escape: boolean };
+
+const webOverlays = (() => {
+    const stack: WebOverlay[] = [];
+    let guarded = false;        // nuestra entrada está arriba del historial
+    let ignoreNextPop = false;  // el próximo popstate es nuestro history.back()
+    let listening = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    // Se espera al render: una hoja que reemplaza a otra (de la intro del
+    // temporal a «Acá hay luz») se suscribe después de que la anterior se fue,
+    // y la entrada del historial pasa de una a otra sin tocarla.
+    const reconcile = (delay = 0) => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+            timer = null;
+            if (stack.length > 0 && !guarded) {
+                // Se copia el estado actual: expo-router guarda ahí su id y así
+                // no toma la entrada nueva por otra pantalla.
+                window.history.pushState({ ...(window.history.state ?? {}), luzSheet: true }, '');
+                guarded = true;
+            } else if (stack.length === 0 && guarded) {
+                guarded = false;
+                // Si la hoja se cerró con una navegación (una opción abre otra
+                // pantalla), nuestra entrada ya no está arriba y un back() la
+                // desharía.
+                if (window.history.state?.luzSheet) {
+                    ignoreNextPop = true;
+                    window.history.back();
+                }
+            }
+        }, delay);
+    };
+
+    const onPop = () => {
+        if (ignoreNextPop) {
+            ignoreNextPop = false;
+            return;
+        }
+        if (!guarded || window.history.state?.luzSheet) return;
+        guarded = false;
+        stack[stack.length - 1]?.close();
+        // Si la hoja sigue abierta después del render, se repone la entrada.
+        reconcile(150);
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return;
+        const top = stack[stack.length - 1];
+        if (top?.escape) top.close();
+    };
+
+    return {
+        add(overlay: WebOverlay) {
+            if (!listening) {
+                window.addEventListener('popstate', onPop);
+                window.addEventListener('keydown', onKey);
+                listening = true;
+            }
+            stack.push(overlay);
+            reconcile();
+            return () => {
+                const i = stack.indexOf(overlay);
+                if (i >= 0) stack.splice(i, 1);
+                reconcile();
+            };
+        },
+    };
+})();
 
 const styles = StyleSheet.create({
     row: {

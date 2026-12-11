@@ -70,9 +70,11 @@ Vale para las tres tarjetas: corte o reporte, avería o zona del temporal, «Ac�
 
 ## 5. PWA
 
-- Al abrir la tarjeta del mapa o una hoja se agrega una entrada al historial del
-  navegador: el botón o gesto «atrás» del navegador la cierra en vez de cambiar de
-  pantalla. Cerrarla de otra forma saca esa entrada.
+- Mientras haya una tarjeta o una hoja abierta hay una sola entrada propia en el
+  historial del navegador: el botón o gesto «atrás» cierra solo la de más arriba en
+  vez de cambiar de pantalla. Si quedan otras abiertas, o si la hoja pregunta y la
+  persona sigue editando, la entrada se vuelve a poner. Cuando se cierra la última
+  de otra forma, se saca esa entrada.
 - `Esc` cierra la tarjeta o la hoja de más arriba.
 - En la PWA de iPhone no hay gesto «atrás» del sistema: las pantallas ya tienen su
   botón «Volver» o flecha arriba a la izquierda, y se mantienen.
@@ -94,5 +96,5 @@ Vale para las tres tarjetas: corte o reporte, avería o zona del temporal, «Ac�
 - [ ] Todas las hojas se cierran arrastrando hacia abajo, con «atrás» y tocando fuera.
 - [ ] El formulario con borrador pregunta antes de cerrarse, también al arrastrar, con la cruz y al tocar el fondo.
 - [ ] Un arrastre corto y lento devuelve la tarjeta o la hoja a su lugar.
-- [ ] En la PWA, «atrás» del navegador y `Esc` cierran la tarjeta o la hoja.
+- [ ] En la PWA, «atrás» del navegador y `Esc` cierran solo la tarjeta o la hoja de más arriba.
 - [ ] En un teléfono con navegación por gestos, «atrás» funciona al primer deslizamiento.
