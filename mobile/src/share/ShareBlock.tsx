@@ -3,13 +3,14 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Facebook, MessageCircle, Share2 } from 'lucide-react-native';
 
 import { DS } from '../components/DesignSystem';
-import { SHARE_SUBTITLE, SHARE_TITLE } from './messages';
+import { shareSubtitle, shareTitle } from './messages';
 import {
     ShareTarget,
     shareToFacebook,
     shareToSystemSheet,
     shareWithFallback,
 } from './shareReport';
+import { useTranslation } from '../i18n';
 
 /**
  * Блок "позови соседей".
@@ -19,6 +20,7 @@ import {
  * поэтому здесь это основное действие, а не сноска внизу экрана.
  */
 export function ShareBlock({ target, compact }: { target: ShareTarget; compact?: boolean }) {
+    const { t } = useTranslation();
     // Без публичной ссылки шерить нечего: метка создана старым бэкендом.
     if (!target.url) return null;
 
@@ -26,8 +28,8 @@ export function ShareBlock({ target, compact }: { target: ShareTarget; compact?:
         <View style={[styles.wrap, compact && styles.wrapCompact]}>
             {!compact ? (
                 <>
-                    <Text style={styles.title}>{SHARE_TITLE}</Text>
-                    <Text style={styles.subtitle}>{SHARE_SUBTITLE}</Text>
+                    <Text style={styles.title}>{shareTitle()}</Text>
+                    <Text style={styles.subtitle}>{shareSubtitle()}</Text>
                 </>
             ) : null}
 
@@ -37,7 +39,7 @@ export function ShareBlock({ target, compact }: { target: ShareTarget; compact?:
                 onPress={() => shareWithFallback(target)}
             >
                 <MessageCircle size={20} color="#052e16" />
-                <Text style={styles.whatsappText}>Avisar por WhatsApp</Text>
+                <Text style={styles.whatsappText}>{t('share.whatsapp')}</Text>
             </TouchableOpacity>
 
             <View style={styles.row}>
@@ -47,7 +49,7 @@ export function ShareBlock({ target, compact }: { target: ShareTarget; compact?:
                     onPress={() => shareToSystemSheet(target)}
                 >
                     <Share2 size={17} color={DS.text} />
-                    <Text style={styles.secondaryText}>Otros contactos</Text>
+                    <Text style={styles.secondaryText}>{t('share.otherContacts')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity

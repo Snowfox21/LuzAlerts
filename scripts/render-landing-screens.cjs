@@ -11,24 +11,29 @@ const React = fromMobile('react');
 const { renderToStaticMarkup } = fromMobile('react-dom/server');
 const { transformSync } = fromMobile('@babel/core');
 const transformJsx = fromMobile('@babel/plugin-transform-react-jsx');
-const sources = ['luzicons.jsx', 'luzscreens.jsx', 'luzscreens-a.jsx', 'luzscreens-c.jsx'];
-const source = sources.map((file) => readFileSync(resolve('web', file), 'utf8')).join('\n');
+const sources = ['luzicons.jsx', 'luzscreens.jsx', 'luzscreens-a.jsx', 'luzscreens-c.jsx',
+  'luzscreens-averia.jsx', 'luzscreens-externa.jsx', 'luzscreens-temporal.jsx'];
+// Las averías eligen su foto al azar: en la landing va siempre la primera
+// (web/assets/averia-cable-1.jpg), para que el HTML no cambie en cada corrida.
+const source = 'Math.random = () => 0;\n' + sources.map((file) => readFileSync(resolve('web', file), 'utf8')).join('\n');
 const { code } = transformSync(source, {
   babelrc: false,
   configFile: false,
   plugins: [transformJsx],
 });
-const { ScreenMap, ScreenList, ScreenDetail } = runInNewContext(
-  code + '\n({ ScreenMap, ScreenList, ScreenDetail })',
-  { React, window: {} },
+const window = {};
+const { ScreenMap } = runInNewContext(
+  code + '\n({ ScreenMap })',
+  { React, window },
   { filename: 'landing-screens.js' },
 );
 
 const previews = {
-  'hero-screen-mount': React.createElement(ScreenMap, { showSheet: true }),
-  'carousel-screen-1': React.createElement(ScreenMap),
-  'carousel-screen-2': React.createElement(ScreenList),
-  'carousel-screen-3': React.createElement(ScreenDetail),
+  'hero-screen-mount': React.createElement(window.TemporalMap),
+  'carousel-screen-1': React.createElement(ScreenMap, { showSheet: true }),
+  'carousel-screen-2': React.createElement(window.AveriaOnMap),
+  'carousel-screen-3': React.createElement(window.TemporalPointCard),
+  'carousel-screen-4': React.createElement(window.ExtZoneSheet),
 };
 
 const filename = process.argv[2] || 'web/index.html';

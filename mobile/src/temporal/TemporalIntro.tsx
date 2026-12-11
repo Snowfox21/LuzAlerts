@@ -1,11 +1,13 @@
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { SheetGrabber, useBackToClose, useSheetDrag } from '../components/SheetGestures';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Zap } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 import { HazardMarkerIcon } from '../hazards/HazardMarker';
 import { PowerMarkerIcon } from './PowerMarker';
 import { POWER_COLOR } from './api';
+import { t, useTranslation } from '../i18n';
 
 const ZR = '#F87171';
 
@@ -17,24 +19,26 @@ function ZoneIcon({ green }: { green: boolean }) {
     );
 }
 
-const ROWS = [
-    { icon: <ZoneIcon green />, title: 'Volvió la luz', body: 'Barrios o ciudades donde los medios dicen que ya hay luz. La zona es aproximada.' },
-    { icon: <PowerMarkerIcon size={28} iconSize={15} />, title: 'Acá hay luz', body: 'Lo marcó un vecino. Si nadie lo confirma en 12 h, se quita.' },
-    { icon: <ZoneIcon green={false} />, title: 'Zona afectada', body: 'Cortes y averías en la zona, según medios.' },
+const rows = () => [
+    { key: 'power', icon: <ZoneIcon green />, title: t('status.powerBack'), body: t('storm.legendPowerBack') },
+    { key: 'hayLuz', icon: <PowerMarkerIcon size={28} iconSize={15} />, title: t('hayLuz.title'), body: t('storm.legendHayLuz') },
+    { key: 'zone', icon: <ZoneIcon green={false} />, title: t('status.affectedZone'), body: t('storm.legendZone') },
 ];
 
 /** Contenido de «Modo temporal» (primera pantalla del onboarding y hoja). */
 export function TemporalIntroContent({ compact = false }: { compact?: boolean }) {
+    const { t } = useTranslation();
+    const ROWS = rows();
     return (
         <View style={{ gap: 12 }}>
-            <Text style={styles.chip}>MODO TEMPORAL</Text>
-            <Text style={[styles.title, compact && styles.titleCompact]}>Durante el temporal, marcá dónde hay luz</Text>
+            <Text style={styles.chip}>{t('storm.introKicker')}</Text>
+            <Text style={[styles.title, compact && styles.titleCompact]}>{t('storm.introTitle')}</Text>
             <Text style={styles.body}>
-                Mientras dure, también mostramos dónde ya volvió la luz, según medios y vecinos. Si tenés luz, marcalo: tus vecinos sabrán adónde ir a cargar el celular.
+                {t('storm.introBody')}
             </Text>
             <View style={styles.legend}>
                 {ROWS.map((r, i) => (
-                    <View key={r.title} style={[styles.row, i < ROWS.length - 1 && styles.rowBorder]}>
+                    <View key={r.key} style={[styles.row, i < ROWS.length - 1 && styles.rowBorder]}>
                         <View style={styles.rowIcon}>{r.icon}</View>
                         <View style={{ flex: 1 }}>
                             <Text style={styles.rowTitle}>{r.title}</Text>
@@ -48,10 +52,11 @@ export function TemporalIntroContent({ compact = false }: { compact?: boolean })
 }
 
 export function MarkButton({ onPress }: { onPress: () => void }) {
+    const { t } = useTranslation();
     return (
         <TouchableOpacity style={styles.mark} onPress={onPress} activeOpacity={0.85} accessibilityRole="button">
             <Zap size={18} color={DS.ink} fill={DS.ink} />
-            <Text style={styles.markText}>Tengo luz, marcarlo</Text>
+            <Text style={styles.markText}>{t('storm.introCta')}</Text>
         </TouchableOpacity>
     );
 }
@@ -59,18 +64,21 @@ export function MarkButton({ onPress }: { onPress: () => void }) {
 /** Hoja para quien ya usa la app: una vez por temporal. */
 export function TemporalSheet({ visible, onMark, onClose }: { visible: boolean; onMark: () => void; onClose: () => void }) {
     const { bottom, top } = useSafeAreaInsets();
+    const drag = useSheetDrag({ onDismiss: onClose, resetKey: visible });
+    useBackToClose(visible, onClose, { inModal: true });
     const { height } = useWindowDimensions();
+    const { t } = useTranslation();
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Cerrar" />
-            <View style={[styles.sheet, { paddingBottom: bottom + 16, maxHeight: height - top - 24 }]}>
-                <View style={styles.handle} />
+            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
+            <Animated.View style={[styles.sheet, { paddingBottom: bottom + 16, maxHeight: height - top - 24 }, drag.translateStyle]} onLayout={drag.onLayout}>
+                <SheetGrabber panHandlers={drag.panHandlers} onClose={onClose} sidePadding={20} />
                 <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false}>
                     <TemporalIntroContent compact />
                 </ScrollView>
                 <MarkButton onPress={onMark} />
-                <TouchableOpacity onPress={onClose} style={styles.later}><Text style={styles.laterText}>Ahora no</Text></TouchableOpacity>
-            </View>
+                <TouchableOpacity onPress={onClose} style={styles.later}><Text style={styles.laterText}>{t('common.notNow')}</Text></TouchableOpacity>
+            </Animated.View>
         </Modal>
     );
 }
@@ -93,7 +101,6 @@ const styles = StyleSheet.create({
     markText: { color: DS.ink, fontSize: 16, fontWeight: '800' },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
     sheet: { backgroundColor: DS.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, width: '100%', maxWidth: 560, alignSelf: 'center' },
-    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: '#475569', marginVertical: 12 },
     later: { alignItems: 'center', paddingVertical: 12 },
     laterText: { color: DS.textMuted, fontSize: 14 },
 });

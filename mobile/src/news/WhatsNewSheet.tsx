@@ -1,40 +1,45 @@
 import React from 'react';
-import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Animated, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { SheetGrabber, useBackToClose, useSheetDrag } from '../components/SheetGestures';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Eye, Zap } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 import { HAZARD_COLOR } from '../hazards/api';
 import { CABLE_BANNER_IMAGE } from '../hazards/examples';
+import { useTranslation } from '../i18n';
 
 /** «Ahora podés avisar de una avería»: una vez después de actualizar. */
 export function WhatsNewSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
     const { bottom, top } = useSafeAreaInsets();
+    const drag = useSheetDrag({ onDismiss: onClose, resetKey: visible });
+    useBackToClose(visible, onClose, { inModal: true });
     const { height } = useWindowDimensions();
+    const { t } = useTranslation();
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Cerrar" />
+            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
             {/* Con pantalla chica o letra grande, el contenido se desplaza y los
                 botones quedan siempre a la vista. */}
-            <View style={[styles.sheet, { paddingBottom: bottom + 20, maxHeight: height - top - 24 }]}>
-                <View style={styles.handle} />
+            <Animated.View style={[styles.sheet, { paddingBottom: bottom + 20, maxHeight: height - top - 24 }, drag.translateStyle]} onLayout={drag.onLayout}>
+                <SheetGrabber panHandlers={drag.panHandlers} onClose={onClose} sidePadding={20} />
                 <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 12 }} showsVerticalScrollIndicator={false}>
-                    <Text style={styles.chip}>NUEVO</Text>
-                    <Text style={styles.title}>Ahora podés avisar de una avería</Text>
+                    <Text style={styles.chip}>{t('news.chip')}</Text>
+                    <Text style={styles.title}>{t('news.title')}</Text>
                     <Image source={CABLE_BANNER_IMAGE} style={styles.image} />
                     <View style={styles.row}>
                         <View style={styles.marker}><Zap size={16} color={DS.ink} fill={DS.ink} /></View>
-                        <Text style={styles.text}>¿Ves un cable caído, un poste o chispas? Sacale una foto desde lejos con el botón amarillo. La revisamos y la publicamos en el mapa.</Text>
+                        <Text style={styles.text}>{t('news.text')}</Text>
                     </View>
                     <View style={styles.box}>
                         <Eye size={18} color={DS.greenLight} />
-                        <Text style={styles.boxText}>Además, los cortes resueltos ahora están ocultos. Los mostrás tocando «Resuelto» en la leyenda.</Text>
+                        <Text style={styles.boxText}>{t('news.box')}</Text>
                     </View>
                 </ScrollView>
-                <TouchableOpacity style={styles.primary} onPress={onClose}><Text style={styles.primaryText}>Entendido</Text></TouchableOpacity>
+                <TouchableOpacity style={styles.primary} onPress={onClose}><Text style={styles.primaryText}>{t('news.gotIt')}</Text></TouchableOpacity>
                 <TouchableOpacity onPress={() => { onClose(); Linking.openURL('https://luzalerts.lat/novedades').catch(() => {}); }} style={styles.link}>
-                    <Text style={styles.linkText}>Ver todas las novedades</Text>
+                    <Text style={styles.linkText}>{t('news.seeAll')}</Text>
                 </TouchableOpacity>
-            </View>
+            </Animated.View>
         </Modal>
     );
 }
@@ -42,7 +47,6 @@ export function WhatsNewSheet({ visible, onClose }: { visible: boolean; onClose:
 const styles = StyleSheet.create({
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
     sheet: { backgroundColor: DS.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, gap: 12, maxWidth: 560, width: '100%', alignSelf: 'center' },
-    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: '#475569', marginTop: 12 },
     chip: { alignSelf: 'flex-start', backgroundColor: '#DBEAFE', color: '#1E40AF', fontSize: 11, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, overflow: 'hidden' },
     title: { color: DS.text, fontSize: 22, fontWeight: '800' },
     image: { width: '100%', height: 150, borderRadius: 14 },

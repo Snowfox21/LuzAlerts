@@ -18,6 +18,7 @@ import { formatDateTime24, parseApiDate } from '../../src/utils/date';
 import { isMyReport } from '../../src/utils/myReports';
 import { hasCorroborated, markCorroborated } from '../../src/utils/corroborated';
 import { getOrCreateDeviceId } from '../../src/utils/device';
+import { useTranslation } from '../../src/i18n';
 
 interface Report {
     id: number;
@@ -79,6 +80,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
     const navigation = useNavigation();
     // Margen para la barra de navegación del teléfono, que va encima de la app.
     const { bottom: bottomInset } = useSafeAreaInsets();
+    const { t } = useTranslation();
     const [report, setReport] = useState<Report | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -144,7 +146,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                 setMine(res.data.is_mine === true || localMine);
             } catch {
                 // Si falla una recarga, dejamos el reporte que ya se veía.
-                if (active && !reload) setError('No se pudo cargar el reporte.');
+                if (active && !reload) setError(t('report.loadFailed'));
             } finally {
                 if (active) setLoading(false);
             }
@@ -214,7 +216,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
             const r = await stillReport(reportId);
             setReport(prev => (prev?.id === reportId ? { ...prev, last_confirmed_at: r.last_confirmed_at } : prev));
         } catch {
-            Alert.alert('No se pudo', 'Revisá la conexión y probá de nuevo.');
+            Alert.alert(t('common.couldNot'), t('common.checkConnection'));
         } finally {
             setStilling(false);
         }
@@ -231,8 +233,8 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
             const permission = await Location.requestForegroundPermissionsAsync();
             if (permission.status !== 'granted') {
                 Alert.alert(
-                    'Necesitamos tu ubicación',
-                    'Confirmamos el corte con tu ubicación real. Sin eso no podemos saber si estás en la misma zona.',
+                    t('report.needLocationTitle'),
+                    t('report.needLocationBody'),
                 );
                 return;
             }
@@ -249,8 +251,8 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                 // На экране создания репорта эта ситуация уже разобрана
                 // отдельно, здесь должно быть так же.
                 Alert.alert(
-                    'Ubicación no disponible',
-                    'Asegurate de que el GPS esté encendido y volvé a intentar.',
+                    t('report.gpsOffTitle'),
+                    t('report.gpsOffBody'),
                 );
                 return;
             }
@@ -286,7 +288,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
 
     const formatAddress = (r: Report) => {
         const parts = [r.street, r.house, r.barrio, r.city, r.department].filter(Boolean);
-        return parts.length > 0 ? parts.join(', ') : 'Dirección no especificada';
+        return parts.length > 0 ? parts.join(', ') : t('report.addressUnknown');
     };
 
     // Куда уводит "назад", если возвращаться некуда: метку открыли диплинком
@@ -336,7 +338,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
     if (loading) {
         return (
             <View style={sharedStyles.center}>
-                {!embedded && <Stack.Screen options={{ title: 'Reporte de usuario' }} />}
+                {!embedded && <Stack.Screen options={{ title: t('report.userReport') }} />}
                 <ActivityIndicator size="large" color={DS.amber} />
             </View>
         );
@@ -345,8 +347,8 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
     if (error || !report) {
         return (
             <View style={sharedStyles.center}>
-                {!embedded && <Stack.Screen options={{ title: 'Reporte de usuario' }} />}
-                <Text style={styles.errorText}>{error ?? 'Reporte no encontrado'}</Text>
+                {!embedded && <Stack.Screen options={{ title: t('report.userReport') }} />}
+                <Text style={styles.errorText}>{error ?? t('report.notFound')}</Text>
             </View>
         );
     }
@@ -369,12 +371,12 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
     const reminderHours = Math.floor(sinceMs / 3600000);
     const reminderLeft = Math.max(1, Math.ceil((EXPIRES_AFTER_MS - sinceMs) / 3600000));
     const showReminder = reminder !== 'closed' && mine && !report.resolved && reminderDue && !reminderDismissed;
-    const resolvedBadge = report.resolved_reason === 'auto' ? 'EXPIRADO' : 'CERRADO';
+    const resolvedBadge = report.resolved_reason === 'auto' ? t('report.badgeExpired') : t('report.badgeClosed');
     const resolvedText = report.resolved_reason === 'author'
-        ? `La luz volvió el ${formatDateTime24(report.resolved_at ?? undefined)}`
+        ? t('report.closedByAuthor', { date: formatDateTime24(report.resolved_at ?? undefined) })
         : report.resolved_reason === 'auto'
-            ? `El reporte expiró el ${formatDateTime24(report.resolved_at ?? undefined)}`
-            : `Reporte cerrado el ${formatDateTime24(report.resolved_at ?? undefined)}`;
+            ? t('report.expiredOn', { date: formatDateTime24(report.resolved_at ?? undefined) })
+            : t('report.closedOn', { date: formatDateTime24(report.resolved_at ?? undefined) });
 
     return (
         <ScrollView
@@ -383,15 +385,15 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
         >
             {!embedded && <Stack.Screen
                 options={{
-                    title: 'Reporte de usuario',
-                    headerBackTitle: 'Mapa',
+                    title: t('report.userReport'),
+                    headerBackTitle: t('outage.mapBack'),
                     headerStyle: { backgroundColor: DS.bg },
                     headerTintColor: DS.text,
                     headerShadowVisible: false,
                     headerLeft: () => (
                         <TouchableOpacity style={styles.backButton} onPress={handleBack} activeOpacity={0.75}>
                             <ChevronLeft size={18} color={DS.text} />
-                            <Text style={styles.backButtonText}>Volver</Text>
+                            <Text style={styles.backButtonText}>{t('report.back')}</Text>
                         </TouchableOpacity>
                     ),
                     headerBackVisible: false,
@@ -403,7 +405,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                     <View style={styles.statusBadge}>
                         <UsersRound size={13} color={DS.violetLight} />
                         <Text style={styles.statusBadgeText}>
-                            {report.confirmed ? 'CONFIRMADO' : 'REPORTADO'}
+                            {report.confirmed ? t('report.badgeConfirmed') : t('report.badgeReported')}
                         </Text>
                     </View>
                     {report.resolved ? (
@@ -413,7 +415,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                         </View>
                     ) : null}
                 </View>
-                <Text style={styles.title}>{report.kind === 'hay_luz' ? 'Acá hay luz' : 'Corte reportado'}</Text>
+                <Text style={styles.title}>{report.kind === 'hay_luz' ? t('report.titleHayLuz') : t('report.titleOutage')}</Text>
                 <Text style={styles.subtitle}>{formatAddress(report)}</Text>
             </View>
 
@@ -425,31 +427,31 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
 
                 <TouchableOpacity activeOpacity={0.82} onPress={openOnMap}>
                     <SectionCard>
-                        <InfoTitle icon={<MapPin size={18} color={DS.amber} />} title="Ubicación" />
+                        <InfoTitle icon={<MapPin size={18} color={DS.amber} />} title={t('common.location')} />
                         <Text style={styles.body}>{formatAddress(report)}</Text>
-                        <Text style={styles.locationHint}>Ver en el mapa</Text>
+                        <Text style={styles.locationHint}>{t('report.seeOnMap')}</Text>
                     </SectionCard>
                 </TouchableOpacity>
 
                 <SectionCard>
-                    <InfoTitle icon={<Clock3 size={18} color={DS.amber} />} title="Momento del reporte" />
+                    <InfoTitle icon={<Clock3 size={18} color={DS.amber} />} title={t('report.whenReported')} />
                     <Text style={styles.body}>{formatDateTime24(report.created_at)}</Text>
                 </SectionCard>
 
                 <SectionCard>
-                    <InfoTitle icon={<MessageSquare size={18} color={DS.violet} />} title="Comentario" />
+                    <InfoTitle icon={<MessageSquare size={18} color={DS.violet} />} title={t('report.comment')} />
                     <Text style={[styles.body, !report.comment && styles.muted]}>
-                        {report.comment ?? 'Información adicional no disponible'}
+                        {report.comment ?? t('report.noComment')}
                     </Text>
                 </SectionCard>
 
                 {!report.resolved ? (
                     <SectionCard>
-                        <InfoTitle icon={<UsersRound size={18} color={DS.violet} />} title="Vecinos" />
+                        <InfoTitle icon={<UsersRound size={18} color={DS.violet} />} title={t('report.neighbors')} />
                         <Text style={styles.body}>
                             {report.confirmed
-                                ? `${confirmations} vecinos confirmaron este corte.`
-                                : `${confirmations} de ${threshold} vecinos confirmaron`}
+                                ? t('report.confirmedCount', { count: confirmations })
+                                : t('report.progress', { count: confirmations, threshold })}
                         </Text>
                         <View
                             style={styles.meterTrack}
@@ -460,8 +462,8 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                         </View>
                         <Text style={styles.meterHint}>
                             {report.confirmed
-                                ? `Se confirmó al juntarse ${threshold} vecinos de la zona.`
-                                : `El corte se confirma con ${threshold} vecinos de la misma ciudad (en Asunción, del mismo barrio o uno de al lado). ${missing === 1 ? 'Falta 1 vecino' : `Faltan ${missing} vecinos`}: compartí el reporte para sumarlos.`}
+                                ? t('report.confirmedHint', { threshold })
+                                : t('report.howConfirm', { threshold, missing: t('report.missing', { count: missing }) })}
                         </Text>
                     </SectionCard>
                 ) : null}
@@ -478,13 +480,13 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                     <PrimaryButton onPress={handleResolve} disabled={resolving} style={styles.resolveButton}>
                         {resolving
                             ? <ActivityIndicator color={DS.ink} />
-                            : <Text style={styles.resolveButtonText}>{report.kind === 'hay_luz' ? 'Ya no hay luz' : 'Ya volvió la luz'}</Text>}
+                            : <Text style={styles.resolveButtonText}>{report.kind === 'hay_luz' ? t('report.noMorePower') : t('report.powerBack')}</Text>}
                     </PrimaryButton>
                 ) : corroborated ? (
                     <View style={styles.thanksNotice}>
                         <CheckCircle2 size={18} color={DS.greenLight} />
                         <Text style={styles.thanksText}>
-                            Gracias. Tu confirmación ya está en el mapa.
+                            {t('report.thanksConfirm')}
                         </Text>
                     </View>
                 ) : (
@@ -496,7 +498,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                             : (
                                 <View style={styles.ctaRow}>
                                     <Zap size={18} color={DS.ink} />
-                                    <Text style={styles.resolveButtonText}>{report.kind === 'hay_luz' ? 'Yo también tengo luz' : 'Yo también estoy sin luz'}</Text>
+                                    <Text style={styles.resolveButtonText}>{report.kind === 'hay_luz' ? t('report.meTooPower') : t('report.meTooOut')}</Text>
                                 </View>
                             )}
                     </PrimaryButton>
@@ -505,7 +507,7 @@ export function ReportDetail({ id, embedded = false, reloadToken = 0 }: {
                 {/* «Acá hay luz» no se comparte por acá: los textos y la página son de cortes. */}
                 {!report.resolved && report.share_url && report.kind !== 'hay_luz' ? (
                     <View style={styles.shareSection}>
-                        <Text style={styles.shareHeading}>Avisá a tus vecinos</Text>
+                        <Text style={styles.shareHeading}>{t('report.tellNeighbors')}</Text>
                         <ShareBlock
                             compact
                             target={{

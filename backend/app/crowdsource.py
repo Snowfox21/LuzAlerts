@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import UserReport
+from app.i18n import tr
 from app.notifications import notify_users_near_outage
 from app.report_lifecycle import (
     RESOLUTION_AUTO,
@@ -51,7 +52,12 @@ async def check_and_confirm_reports(db: AsyncSession, anchor: UserReport) -> int
     # «Hay luz» no avisa a nadie: el push es para cortes confirmados.
     if reached and joining and (anchor.kind or "sin_luz") == "sin_luz":
         place = anchor.barrio or anchor.city
-        body = f"Corte confirmado en {place}" if place else "Corte confirmado por usuarios cercanos"
+
+        def body(locale: str) -> str:
+            if place:
+                return tr(locale, "push.outage_confirmed.body", place=place)
+            return tr(locale, "push.outage_confirmed.body_no_place")
+
         # El punto principal viaja en el push (data.lat/lon): el del reporte
         # que disparó la confirmación, si es uno de los que se suman.
         main = (anchor.latitude, anchor.longitude)
@@ -59,7 +65,7 @@ async def check_and_confirm_reports(db: AsyncSession, anchor: UserReport) -> int
             main = joining[0]
         others = [p for p in joining if p != main]
         await notify_users_near_outage(
-            db, main[0], main[1], body, extra_points=others, exclude_points=already
+            db, main[0], main[1], body("es"), body=body, extra_points=others, exclude_points=already
         )
 
     return count

@@ -8,6 +8,7 @@ import { DS } from '../components/DesignSystem';
 import { categoryLabel, HazardCategory, HAZARD_COLOR, isTreeCategory } from './api';
 import { Fix, useLocationFix } from './useLocationFix';
 import { EXAMPLES } from './examples';
+import { useTranslation } from '../i18n';
 
 export type { Fix } from './useLocationFix';
 
@@ -20,6 +21,7 @@ export function CameraCapture({ category, onClose, onTaken }: {
     onTaken: (uri: string, takenAt: Date, fix: Fix) => void;
 }) {
     const { top, bottom } = useSafeAreaInsets();
+    const { t } = useTranslation();
     const [permission, requestPermission] = useCameraPermissions();
     const { fix, error: locError } = useLocationFix();
     const [showExample, setShowExample] = useState(false);
@@ -44,7 +46,7 @@ export function CameraCapture({ category, onClose, onTaken }: {
             const pic = await camera.current.takePictureAsync({ quality: 0.8, exif: false });
             if (pic?.uri) onTaken(pic.uri, new Date(), fix);
         } catch {
-            Alert.alert('No se pudo sacar la foto', 'Probá de nuevo.');
+            Alert.alert(t('camera.photoFailed'), t('camera.tryAgain'));
         } finally {
             setShooting(false);
         }
@@ -54,12 +56,12 @@ export function CameraCapture({ category, onClose, onTaken }: {
         return (
             <View style={[styles.denied, { paddingTop: top + 48 }]}>
                 <Camera size={42} color={DS.amber} />
-                <Text style={styles.deniedTitle}>Necesitamos la cámara</Text>
-                <Text style={styles.deniedText}>Para avisar de una avería hace falta una foto sacada en el momento.</Text>
+                <Text style={styles.deniedTitle}>{t('camera.needTitle')}</Text>
+                <Text style={styles.deniedText}>{t('camera.needBody')}</Text>
                 <TouchableOpacity style={styles.primary} onPress={() => (permission.canAskAgain ? requestPermission() : Linking.openSettings())}>
-                    <Text style={styles.primaryText}>{permission.canAskAgain ? 'Permitir cámara' : 'Abrir ajustes'}</Text>
+                    <Text style={styles.primaryText}>{permission.canAskAgain ? t('camera.allow') : t('camera.openSettings')}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.secondary} onPress={onClose}><Text style={styles.secondaryText}>Volver</Text></TouchableOpacity>
+                <TouchableOpacity style={styles.secondary} onPress={onClose}><Text style={styles.secondaryText}>{t('camera.back')}</Text></TouchableOpacity>
             </View>
         );
     }
@@ -69,27 +71,27 @@ export function CameraCapture({ category, onClose, onTaken }: {
         <View style={styles.screen}>
             <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" />
             <View style={[styles.top, { top: top + 8 }]}>
-                <TouchableOpacity onPress={onClose} style={styles.close} accessibilityLabel="Cerrar"><X size={20} color="#fff" /></TouchableOpacity>
+                <TouchableOpacity onPress={onClose} style={styles.close} accessibilityLabel={t('common.close')}><X size={20} color="#fff" /></TouchableOpacity>
                 <View style={styles.cat}><Zap size={14} color={HAZARD_COLOR} /><Text style={styles.catText}>{categoryLabel(category)}</Text></View>
                 <View style={{ width: 40 }} />
             </View>
             <View style={[styles.tipWrap, { top: top + 64 }]}>
-                <View style={styles.tip}><AlertTriangle size={14} color="#fff" /><Text style={styles.tipText}>Sacala desde lejos</Text></View>
+                <View style={styles.tip}><AlertTriangle size={14} color="#fff" /><Text style={styles.tipText}>{t('camera.tip')}</Text></View>
             </View>
             {showExample && (
                 <TouchableOpacity style={[styles.example, { top: top + 108 }]} onPress={() => setShowExample(false)} activeOpacity={0.9}>
                     <Image source={isTreeCategory(category) ? EXAMPLES.tree : EXAMPLES.cable} style={styles.exampleImg} />
-                    <Text style={styles.exampleText}>Ejemplo: desde lejos, con la calle</Text>
+                    <Text style={styles.exampleText}>{t('camera.example')}</Text>
                 </TouchableOpacity>
             )}
             <View style={[styles.bottom, { paddingBottom: bottom + 24 }]}>
                 <View style={styles.loc}>
                     <MapPin size={14} color={fix ? DS.greenLight : DS.textMuted} />
                     <Text style={styles.locText}>
-                        {locError ?? (fix ? `Ubicación lista${fix.accuracy != null ? ` · ±${Math.round(fix.accuracy)} m` : ''}` : 'Buscando ubicación…')}
+                        {locError ?? (fix ? `${t('camera.locReady')}${fix.accuracy != null ? ` · ±${Math.round(fix.accuracy)} m` : ''}` : t('camera.locating'))}
                     </Text>
                 </View>
-                <TouchableOpacity onPress={shoot} disabled={!ready} style={[styles.shutter, !ready && { opacity: 0.4 }]} accessibilityLabel="Sacar foto">
+                <TouchableOpacity onPress={shoot} disabled={!ready} style={[styles.shutter, !ready && { opacity: 0.4 }]} accessibilityLabel={t('camera.shoot')}>
                     {shooting ? <ActivityIndicator color="#fff" /> : <View style={styles.shutterInner} />}
                 </TouchableOpacity>
             </View>

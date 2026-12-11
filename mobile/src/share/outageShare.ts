@@ -4,6 +4,7 @@ import apiClient from '../api/client';
 import { Outage, OutageSource, OutageStatus } from '../api/types';
 import { parseApiLocalDate } from '../utils/date';
 import { shareWithFallback, whatsAppSendUrl } from './shareReport';
+import { currentLanguage, dateLocale, t } from '../i18n';
 
 /**
  * Шеринг корта (ANDE или вечинального) в WhatsApp: "Abu, mañana cortan la
@@ -20,11 +21,11 @@ export const CROWDSOURCE_ID_OFFSET = 1000000;
 export const outageShareUrl = (outage: Outage): string =>
     outage.share_url || `https://luzalerts.lat/o/${outage.id}`;
 
-const STATUS_LINE: Record<OutageStatus, string> = {
-    [OutageStatus.PLANNED]: 'Corte programado',
-    [OutageStatus.ACTIVE]: 'Corte de luz activo',
-    [OutageStatus.RESOLVED]: 'Volvió la luz',
-};
+const statusLine = (status: OutageStatus): string => ({
+    [OutageStatus.PLANNED]: t('share.statusPlanned'),
+    [OutageStatus.ACTIVE]: t('share.statusActive'),
+    [OutageStatus.RESOLVED]: t('share.statusResolved'),
+}[status] ?? t('share.statusActive'));
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const hhmm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -44,10 +45,16 @@ export function paraguayNow(nowMs = Date.now()): Date {
 function dayLabel(d: Date, now = paraguayNow()): string {
     const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const days = Math.round((startOf(d) - startOf(now)) / 86400000);
-    if (days === 0) return 'hoy';
-    if (days === 1) return 'mañana';
-    const weekday = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][d.getDay()];
-    return `${weekday} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+    if (days === 0) return t('share.today');
+    if (days === 1) return t('share.tomorrow');
+    // Día de la semana corto del idioma de la app (en español «jue»). Fecha
+    // armada a mano: d ya está en hora de Paraguay.
+    const lang = currentLanguage();
+    const weekday = lang === 'es'
+        ? ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][d.getDay()]
+        : d.toLocaleDateString(dateLocale(), { weekday: 'short' }).replace(/\.$/, '');
+    const date = lang === 'en' ? `${pad(d.getMonth() + 1)}/${pad(d.getDate())}` : `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+    return `${weekday} ${date}`;
 }
 
 /** "mañana 09:00 – 13:00" или null, если у корта нет расписания. */
@@ -60,23 +67,23 @@ export function outageScheduleLabel(outage: Pick<Outage, 'scheduled_start' | 'sc
             ? `${dayLabel(start)} ${hhmm(start)} – ${hhmm(end)}`
             : `${dayLabel(start)} ${hhmm(start)} – ${dayLabel(end)} ${hhmm(end)}`;
     }
-    if (start) return `desde ${dayLabel(start)} ${hhmm(start)}`;
-    if (end) return `hasta ${dayLabel(end)} ${hhmm(end)}`;
+    if (start) return t('share.since', { when: `${dayLabel(start)} ${hhmm(start)}` });
+    if (end) return t('share.until', { when: `${dayLabel(end)} ${hhmm(end)}` });
     return null;
 }
 
 export function buildOutageShareMessage(outage: Outage, url: string): string {
-    const source = outage.source === OutageSource.CROWDSOURCE ? 'reportado por vecinos' : 'ANDE';
-    const place = outage.barrio?.trim() || outage.title?.trim() || 'tu zona';
+    const source = outage.source === OutageSource.CROWDSOURCE ? t('share.byNeighbors') : 'ANDE';
+    const place = outage.barrio?.trim() || outage.title?.trim() || t('share.yourArea');
     const schedule = outageScheduleLabel(outage);
 
     const lines = [
-        `⚡ ${STATUS_LINE[outage.status] ?? STATUS_LINE[OutageStatus.ACTIVE]} · ${source}`,
+        `⚡ ${statusLine(outage.status)} · ${source}`,
         `📍 ${place}`,
     ];
     // Расписание ANDE — местное время Парагвая; родные могут читать из-за границы.
-    if (schedule) lines.push(`🕘 ${schedule} (hora PY)`);
-    lines.push('', `Mirá el mapa y los detalles en LuzAlerts 👇`, url);
+    if (schedule) lines.push(`🕘 ${schedule} ${t('share.pyTime')}`);
+    lines.push('', t('share.seeMap'), url);
     return lines.join('\n');
 }
 
@@ -103,7 +110,7 @@ export async function shareOutage(outage: Outage, via: 'whatsapp' | 'sheet' = 'w
             }
         }
         if (!url) {
-            Alert.alert('No se pudo compartir', 'No pudimos obtener el enlace de este reporte. Probá de nuevo en un rato.');
+            Alert.alert(t('share.failedTitle'), t('share.noLink'));
             return false;
         }
         return shareWithFallback({ reportId, url, place });

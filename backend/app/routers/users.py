@@ -3,6 +3,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.i18n import request_text
 from app.limiter import limiter
 from app.models import (
     MAX_TRACKED_PLACES, FeedbackMessage, HazardFlag, HazardReport, HazardSeen, OutageComment, Subscription, TrackedPlace, User,
@@ -16,7 +17,8 @@ from app.security import require_admin_key
 router = APIRouter(prefix="/users", tags=["users"])
 
 # Настройки уведомлений: None в запросе = "не менять".
-_PREFERENCE_FIELDS = ("notify_outages", "notify_resolved", "notify_radius_m")
+# Idioma (locale): igual, None no lo cambia.
+_PREFERENCE_FIELDS = ("notify_outages", "notify_resolved", "notify_radius_m", "locale")
 
 
 @router.post("/", response_model=UserOut, status_code=201)
@@ -149,7 +151,7 @@ async def add_place(request: Request, device_id: str, payload: TrackedPlaceCreat
     user = await _get_or_create_user(db, device_id)
     count = len((await db.execute(select(TrackedPlace.id).where(TrackedPlace.user_id == user.id))).all())
     if count >= MAX_TRACKED_PLACES:
-        raise HTTPException(status_code=409, detail=f"Podés seguir hasta {MAX_TRACKED_PLACES} lugares además de tu zona.")
+        raise HTTPException(status_code=409, detail=request_text(request, "error.too_many_places", max=MAX_TRACKED_PLACES))
     place = TrackedPlace(
         user_id=user.id,
         label=payload.label.strip(),

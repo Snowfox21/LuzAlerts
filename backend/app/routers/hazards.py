@@ -13,6 +13,7 @@ from app.config import settings
 from app.database import get_db
 from app.geocoding import reverse_geocode
 from app.hazards import CATEGORY_LABELS, FLAG_REASONS, visible_hazard_clause
+from app.i18n import request_text
 from app.limiter import limiter
 from app.models import HazardCategory, HazardFlag, HazardReport, HazardSeen, HazardStatus, User
 from app.moderation_auth import utcnow
@@ -102,31 +103,31 @@ async def create_hazard(
     if user is None:
         raise HTTPException(status_code=404, detail="Usuario no encontrado. Regístrese primero.")
     if user.hazard_blocked:
-        raise HTTPException(status_code=403, detail="Este dispositivo no puede mandar averías.")
+        raise HTTPException(status_code=403, detail=request_text(request, "error.hazard_blocked"))
     lat_min, lat_max, lon_min, lon_max = PY_BOUNDS
     if not (lat_min <= latitude <= lat_max and lon_min <= longitude <= lon_max):
-        raise HTTPException(status_code=422, detail="La ubicación está fuera de Paraguay.")
+        raise HTTPException(status_code=422, detail=request_text(request, "error.hazard_outside_paraguay"))
 
     now = utcnow()
     taken = taken_at.astimezone(timezone.utc).replace(tzinfo=None) if taken_at.tzinfo else taken_at
     # La foto es «de acá y de ahora»: sacada hace menos de 30 minutos.
     if taken > now + timedelta(minutes=2) or taken < now - timedelta(minutes=30):
-        raise HTTPException(status_code=422, detail="La foto tiene que ser recién sacada.")
+        raise HTTPException(status_code=422, detail=request_text(request, "error.hazard_photo_old"))
 
     recent = (await db.execute(
         select(func.count(HazardReport.id)).where(
             HazardReport.user_id == user.id, HazardReport.created_at > now - timedelta(hours=1))
     )).scalar_one()
     if recent >= settings.HAZARD_MAX_PER_HOUR:
-        raise HTTPException(status_code=429, detail="Mandaste varias averías seguidas. Probá de nuevo en un rato.")
+        raise HTTPException(status_code=429, detail=request_text(request, "error.hazard_too_many"))
 
     data = await photo.read(settings.HAZARD_MAX_PHOTO_MB * 1024 * 1024 + 1)
     if len(data) > settings.HAZARD_MAX_PHOTO_MB * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="La foto es muy grande.")
+        raise HTTPException(status_code=413, detail=request_text(request, "error.photo_too_big"))
     try:
         original, public = store_hazard_photo(data)
     except ValueError:
-        raise HTTPException(status_code=422, detail="El archivo no es una foto.")
+        raise HTTPException(status_code=422, detail=request_text(request, "error.not_a_photo"))
 
     geo = {}
     try:

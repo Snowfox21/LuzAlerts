@@ -6,6 +6,7 @@ import apiClient from '../api/client';
 import { CHROME_MAX_FONT_SCALE, DS } from '../components/DesignSystem';
 import { distanceMeters } from '../utils/geo';
 import { HAZARD_BG, HAZARD_COLOR } from '../hazards/api';
+import { useTranslation } from '../i18n';
 
 /**
  * Resumen «Cerca tuyo» arriba del mapa: cuántos cortes activos, programados y
@@ -46,12 +47,12 @@ export function countHazardsNearby(latitude: number, longitude: number, hazards:
     return hazards.filter(h => distanceMeters(latitude, longitude, h.latitude, h.longitude) <= NEARBY_RADIUS_M).length;
 }
 
-function Pill({ n, one, many, color, bg }: { n: number; one: string; many: string; color: string; bg: string }) {
+function Pill({ label, color, bg }: { label: string; color: string; bg: string }) {
     return (
         <View style={[styles.pill, { backgroundColor: bg }]}>
             <View style={[styles.pillDot, { backgroundColor: color }]} />
             <Text style={[styles.pillText, { color }]} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
-                {n} {n === 1 ? one : many}
+                {label}
             </Text>
         </View>
     );
@@ -64,29 +65,30 @@ export function NearbySummary({ place, counts, onPress, style, onLayout }: {
     style?: object;
     onLayout?: (e: LayoutChangeEvent) => void;
 }) {
+    const { t } = useTranslation();
     const total = counts.active + counts.planned + counts.reports + counts.averias;
     return (
         <TouchableOpacity activeOpacity={0.85} onPress={onPress} onLayout={onLayout} style={[styles.card, style]} accessibilityRole="button"
-            accessibilityLabel={`Cerca tuyo${place ? `, ${place}` : ''}: ${counts.active} activos, ${counts.planned} programados, ${counts.reports} reportes, ${counts.averias} averías`}>
+            accessibilityLabel={t('nearby.a11y', { place: place ? `, ${place}` : '', active: counts.active, planned: counts.planned, reports: counts.reports, hazards: counts.averias })}>
             <View style={styles.header}>
                 <MapPin size={14} color={DS.amber} />
-                <Text style={styles.kicker} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>CERCA TUYO</Text>
+                <Text style={styles.kicker} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('nearby.label')}</Text>
                 <Text style={styles.place} numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{place ?? ''}</Text>
                 <ChevronRight size={14} color={DS.textMuted} />
             </View>
             {total === 0 ? (
                 <View style={styles.emptyRow}>
                     <Zap size={14} color={DS.greenLight} />
-                    <Text style={styles.emptyText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Sin cortes ni reportes ahora</Text>
+                    <Text style={styles.emptyText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('nearby.allClear')}</Text>
                 </View>
             ) : (
                 <View style={styles.pills}>
-                    <Pill n={counts.active} one="activo" many="activos" color={DS.redLight} bg="rgba(239,68,68,0.14)" />
-                    <Pill n={counts.planned} one="programado" many="programados" color={DS.amber} bg="rgba(251,191,36,0.14)" />
-                    <Pill n={counts.reports} one="reporte" many="reportes" color={DS.violetLight} bg="rgba(168,85,247,0.14)" />
+                    <Pill label={t('nearby.active', { count: counts.active })} color={DS.redLight} bg="rgba(239,68,68,0.14)" />
+                    <Pill label={t('nearby.planned', { count: counts.planned })} color={DS.amber} bg="rgba(251,191,36,0.14)" />
+                    <Pill label={t('nearby.report', { count: counts.reports })} color={DS.violetLight} bg="rgba(168,85,247,0.14)" />
                     {/* La de averías solo si hay alguna (docs/design/averia.md) */}
                     {counts.averias > 0 && (
-                        <Pill n={counts.averias} one="avería" many="averías" color={HAZARD_COLOR} bg={HAZARD_BG} />
+                        <Pill label={t('nearby.hazardCount', { count: counts.averias })} color={HAZARD_COLOR} bg={HAZARD_BG} />
                     )}
                 </View>
             )}

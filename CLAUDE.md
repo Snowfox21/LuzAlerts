@@ -5,7 +5,8 @@
 - **En español:** mensajes de commit, comentarios en el código, docstrings, textos de PR y sus comentarios, respuestas en revisiones de código, documentación del repositorio.
 - **En inglés:** el código en sí (nombres de variables, funciones, tipos, archivos).
 - **En ruso:** la conversación con el dueño y con otros agentes, incluidos los mensajes de despliegue que se le entregan al dueño.
-- El texto visible para los usuarios de la app va en español, con voseo paraguayo ("tenés", "podés", "avisá").
+- El texto visible para los usuarios de la app vive en `mobile/src/i18n/{es,en,pt-BR}.json` (ver `docs/design/idioma.md`). La base es el español, con voseo paraguayo ("tenés", "podés", "avisá"). Todo texto nuevo entra en los tres archivos; en el código va `t('clave')`, nunca el texto suelto.
+- Los textos que manda el servidor a una persona (pushes, errores que se muestran) salen en su idioma (`users.locale`, o `Accept-Language` en la API).
 - No traduzcas comentarios ni commits viejos que están en ruso: la regla vale para lo que escribas de ahora en más.
 
 ## Git y PR

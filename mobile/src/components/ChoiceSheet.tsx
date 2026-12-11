@@ -1,6 +1,8 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Modal, Pressable, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { SheetGrabber, useBackToClose, useSheetDrag } from './SheetGestures';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from '../i18n';
 import { DS } from './DesignSystem';
 
 export interface Choice {
@@ -22,10 +24,14 @@ export function ChoiceSheet({ visible, title, message, choices, selected, onChoo
     onClose: () => void;
 }) {
     const { bottom } = useSafeAreaInsets();
+    const { t } = useTranslation();
+    const drag = useSheetDrag({ onDismiss: onClose, resetKey: visible });
+    useBackToClose(visible, onClose, { inModal: true });
     return (
         <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Cerrar" />
-            <View style={[styles.sheet, { paddingBottom: bottom + 16 }]}>
+            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
+            <Animated.View style={[styles.sheet, { paddingBottom: bottom + 16 }, drag.translateStyle]} onLayout={drag.onLayout}>
+                <SheetGrabber panHandlers={drag.panHandlers} onClose={onClose} />
                 <Text style={styles.title}>{title}</Text>
                 {message ? <Text style={styles.message}>{message}</Text> : null}
                 {choices.map(c => (
@@ -40,9 +46,9 @@ export function ChoiceSheet({ visible, title, message, choices, selected, onChoo
                     </TouchableOpacity>
                 ))}
                 <TouchableOpacity style={styles.cancel} onPress={onClose}>
-                    <Text style={styles.cancelText}>Cancelar</Text>
+                    <Text style={styles.cancelText}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
-            </View>
+            </Animated.View>
         </Modal>
     );
 }
@@ -51,7 +57,7 @@ const styles = StyleSheet.create({
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
     sheet: {
         backgroundColor: DS.bg, borderTopLeftRadius: 20, borderTopRightRadius: 20,
-        paddingHorizontal: 16, paddingTop: 18, gap: 8, width: '100%', maxWidth: 560, alignSelf: 'center',
+        paddingHorizontal: 16, paddingTop: 0, gap: 8, width: '100%', maxWidth: 560, alignSelf: 'center',
     },
     title: { color: DS.text, fontSize: 17, fontWeight: '800' },
     message: { color: DS.textMid, fontSize: 13, marginBottom: 4 },

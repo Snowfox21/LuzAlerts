@@ -10,15 +10,16 @@ import { parseApiDate } from '../../src/utils/date';
 import { useShowResolved } from '../../src/utils/showResolved';
 import { OutageDetail } from '../outage/[id]';
 import { ReportDetail } from '../report/[id]';
+import { t, useTranslation, useLanguage } from '../../src/i18n';
 
 type Filter = 'all' | 'planned' | 'active' | 'resolved' | 'near';
 
-const FILTERS: { key: Filter; label: string }[] = [
-    { key: 'all', label: 'Todos' },
-    { key: 'planned', label: 'Programados' },
-    { key: 'active', label: 'Activos' },
-    { key: 'resolved', label: 'Resueltos' },
-    { key: 'near', label: 'Cerca tuyo' },
+const FILTERS: { key: Filter; label: () => string }[] = [
+    { key: 'all', label: () => t('list.filterAll') },
+    { key: 'planned', label: () => t('list.filterPlanned') },
+    { key: 'active', label: () => t('list.filterActive') },
+    { key: 'resolved', label: () => t('list.filterResolved') },
+    { key: 'near', label: () => t('list.filterNear') },
 ];
 
 // ANDE не публикует новые данные с этой даты; используется, пока /status отдаёт null
@@ -50,13 +51,15 @@ const formatDayMonth = (iso: string): string => {
 };
 
 const formatDateTime = (iso: string | null | undefined): string => {
-    if (!iso) return 'nunca';
+    if (!iso) return t('list.never');
     const d = parseApiDate(iso);
-    if (!d) return 'desconocido';
+    if (!d) return t('list.unknown');
     return `${formatDayMonth(iso)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
 export default function ListScreen() {
+    const { t } = useTranslation();
+    const language = useLanguage();
     const [outages, setOutages] = useState<Outage[]>([]);
     // Solo la primera carga muestra el spinner de pantalla completa: las
     // automáticas (intervalo, volver a la app) no desmontan la lista ni el
@@ -94,8 +97,8 @@ export default function ListScreen() {
                     id: r.id + REPORT_ID_OFFSET,
                     source: OutageSource.CROWDSOURCE,
                     status: OutageStatus.ACTIVE,
-                    title: 'Corte reportado por usuario',
-                    barrio: r.barrio || r.city || r.street || 'Zona reportada',
+                    title: t('map.userReportedOutage'),
+                    barrio: r.barrio || r.city || r.street || t('map.reportedZone'),
                     created_at: r.created_at,
                     latitude: r.latitude,
                     longitude: r.longitude,
@@ -190,8 +193,8 @@ export default function ListScreen() {
     return (
         <View style={sharedStyles.screen}>
             <ScreenHeader
-                title="Cortes"
-                subtitle={`${filtered.length} incidentes encontrados`}
+                title={t('list.title')}
+                subtitle={t('list.found', { count: filtered.length })}
                 right={
                     <IconButton onPress={() => router.push('/(tabs)/settings')}>
                         <Settings size={22} color={DS.textMuted} />
@@ -211,7 +214,7 @@ export default function ListScreen() {
                                 onPress={disabled ? undefined : () => setFilter(item.key)}
                                 style={[styles.filterChip, active && styles.filterChipActive, disabled && styles.filterChipDisabled]}
                             >
-                                <Text style={[styles.filterText, active && styles.filterTextActive, disabled && styles.filterTextDisabled]}>{item.label}</Text>
+                                <Text style={[styles.filterText, active && styles.filterTextActive, disabled && styles.filterTextDisabled]}>{item.label()}</Text>
                             </TouchableOpacity>
                         );
                     })}
@@ -223,7 +226,7 @@ export default function ListScreen() {
                     <FlatList
                         data={filtered}
                         keyExtractor={item => item.id.toString()}
-                        extraData={selected?.id}
+                        extraData={`${selected?.id}:${language}`}
                         renderItem={({ item }) => (
                             <OutageCard
                                 outage={item}
@@ -251,9 +254,9 @@ export default function ListScreen() {
                                     <CheckCircle2 size={14} color={DS.greenLight} />
                                     <Text style={styles.resolvedFooterText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
                                         {showResolved
-                                            ? 'Mostrando resueltos · '
-                                            : `${hiddenResolved} ${hiddenResolved === 1 ? 'corte resuelto oculto' : 'cortes resueltos ocultos'} · `}
-                                        <Text style={styles.resolvedFooterAction}>{showResolved ? 'Ocultar resueltos' : 'Ver resueltos'}</Text>
+                                            ? t('list.showingResolved')
+                                            : t('list.hiddenResolved', { count: hiddenResolved })}
+                                        <Text style={styles.resolvedFooterAction}>{showResolved ? t('list.hideResolved') : t('list.showResolved')}</Text>
                                     </Text>
                                 </TouchableOpacity>
                             ) : null
@@ -263,9 +266,9 @@ export default function ListScreen() {
                                 <View style={styles.emptyIconCircle}>
                                     <Zap size={40} color={DS.green} />
                                 </View>
-                                <Text style={styles.emptyTitle}>Sin cortes por ahora</Text>
+                                <Text style={styles.emptyTitle}>{t('list.empty')}</Text>
                                 <Text style={styles.emptyBody}>
-                                    No hay cortes programados por la ANDE ni reportes de vecinos en tu zona.
+                                    {t('list.emptyBody')}
                                 </Text>
                                 <TouchableOpacity
                                     activeOpacity={0.8}
@@ -273,7 +276,7 @@ export default function ListScreen() {
                                     style={styles.refreshBtn}
                                 >
                                     <Navigation size={15} color={DS.textMuted} />
-                                    <Text style={styles.refreshText}>Actualizar</Text>
+                                    <Text style={styles.refreshText}>{t('common.refresh')}</Text>
                                 </TouchableOpacity>
                             </View>
                         }
@@ -286,17 +289,17 @@ export default function ListScreen() {
                             <View style={styles.statusRow}>
                                 <View style={[styles.statusDot, !andeStale && systemStatus?.coverage_valid_when ? styles.statusDotOk : styles.statusDotWarn]} />
                                 <Text style={styles.statusTextPrimary} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
-                                    {!andeStale && systemStatus?.coverage_valid_when ? 'Cobertura de ANDE valida' : 'Cobertura de ANDE no verificada'}
+                                    {!andeStale && systemStatus?.coverage_valid_when ? t('list.coverageOk') : t('list.coverageUnverified')}
                                 </Text>
                             </View>
                             <View style={styles.statusDivider} />
                             <View style={styles.statusRow}>
                                 <View style={[styles.statusDot, styles.statusDotWarn]} />
                                 <Text style={styles.statusTextSecondary} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
-                                    {`Ultimo intento: ${formatDateTime(systemStatus?.last_attempt)}`}
-                                    {` · Ultimo exito: ${formatDateTime(systemStatus?.last_success)}`}
-                                    {systemStatus?.coverage_valid_when ? ` · Valida desde ${formatDateTime(systemStatus.coverage_valid_when)}` : ''}
-                                    {systemStatus ? ` · ${systemStatus.misses_confirmados_30d} confirmados fuera de ANDE (30d)` : ''}
+                                    {t('list.lastAttempt', { date: formatDateTime(systemStatus?.last_attempt) })}
+                                    {t('list.lastSuccess', { date: formatDateTime(systemStatus?.last_success) })}
+                                    {systemStatus?.coverage_valid_when ? t('list.validSince', { date: formatDateTime(systemStatus.coverage_valid_when) }) : ''}
+                                    {systemStatus ? t('list.missesOutside', { count: systemStatus.misses_confirmados_30d }) : ''}
                                 </Text>
                             </View>
                         </View>
@@ -307,7 +310,7 @@ export default function ListScreen() {
                     <View style={styles.detailPane}>
                         {selected == null ? (
                             <View style={sharedStyles.center}>
-                                <Text style={styles.detailEmpty}>Elegí un corte de la lista para ver el detalle.</Text>
+                                <Text style={styles.detailEmpty}>{t('list.pickOne')}</Text>
                             </View>
                         ) : selected.source === OutageSource.CROWDSOURCE ? (
                             <ReportDetail key={selected.id} id={String(selected.id - REPORT_ID_OFFSET)} embedded reloadToken={reloadToken} />

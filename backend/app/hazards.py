@@ -12,6 +12,7 @@ from app.config import settings
 from app.models import (
     HazardCategory, HazardReport, HazardStatus, Outage, OutageSource, OutageStatus, User, UserReport,
 )
+from app.i18n import Localized, text_for
 from app.notifications import _drop_web_push_subscriptions, _send_expo_push, _send_web_push
 from app.report_lifecycle import active_report_clause, utcnow_naive as utcnow
 
@@ -118,13 +119,14 @@ async def moderation_context(db: AsyncSession, hazard: HazardReport) -> dict:
     }
 
 
-async def notify_author(db: AsyncSession, hazard: HazardReport, title: str, body: str) -> None:
+async def notify_author(db: AsyncSession, hazard: HazardReport, title: Localized, body: Localized) -> None:
     if hazard.user_id is None:  # de un medio: no hay a quién avisar
         return
     user = await db.get(User, hazard.user_id)
     if user is None:
         return
     data = {"type": "hazard", "hazard_id": hazard.id, "status": hazard.status.value}
+    title, body = text_for(title, user.locale), text_for(body, user.locale)
     try:
         if user.fcm_token:
             await _send_expo_push([user.fcm_token], title, body, data)

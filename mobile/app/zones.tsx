@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
+    Animated,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -14,6 +15,7 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import { SheetGrabber, useBackToClose, useSheetDrag } from '../src/components/SheetGestures';
 import { Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, Home, MapPin, Plus, SlidersHorizontal } from 'lucide-react-native';
@@ -34,6 +36,7 @@ import {
     updateTrackedPlace,
 } from '../src/places/placeSettings';
 import { getHomeZone, HomeZone } from '../src/utils/homeZone';
+import { useTranslation } from '../src/i18n';
 
 // Те же ключ и дефолт, что в Ajustes: радиус "Mi zona" (notify_radius_m).
 // У мест свой radius_m; на старом бэкенде его нет — тогда показываем этот.
@@ -48,6 +51,7 @@ const PLACE_COLORS = [DS.blue, '#F472B6'];
  * (дом родителей, офис). Пуши по местам приходят так же, как по своей зоне.
  */
 export default function ZonesScreen() {
+    const { t } = useTranslation();
     const [home, setHome] = useState<HomeZone | null>(null);
     const [places, setPlaces] = useState<TrackedPlaceWithSettings[]>([]);
     const [radiusKm, setRadiusKm] = useState(DEFAULT_RADIUS_M / 1000);
@@ -86,7 +90,7 @@ export default function ZonesScreen() {
             replacePlace(await updateTrackedPlace(place.id, { enabled }));
         } catch {
             replacePlace(place);
-            Alert.alert('Sin conexión', 'No pudimos guardar el cambio. Probá de nuevo.');
+            Alert.alert(t('common.offline'), t('zones.saveChangeFailed'));
         }
     };
 
@@ -97,17 +101,17 @@ export default function ZonesScreen() {
             replacePlace(updated);
             setEditing(null);
         } catch {
-            Alert.alert('Sin conexión', 'No pudimos guardar el radio. Probá de nuevo.');
+            Alert.alert(t('common.offline'), t('zones.saveRadiusFailed'));
         } finally {
             setBusyId(null);
         }
     };
 
     const remove = (place: TrackedPlaceWithSettings) => {
-        Alert.alert('Dejar de seguir', `¿Dejar de recibir avisos de "${place.label}"?`, [
-            { text: 'Cancelar', style: 'cancel' },
+        Alert.alert(t('zones.unfollowTitle'), t('zones.unfollowBody', { place: place.label }), [
+            { text: t('common.cancel'), style: 'cancel' },
             {
-                text: 'Quitar',
+                text: t('zones.remove'),
                 style: 'destructive',
                 onPress: async () => {
                     setBusyId(place.id);
@@ -116,7 +120,7 @@ export default function ZonesScreen() {
                         setPlaces(prev => prev.filter(p => p.id !== place.id));
                         setEditing(null);
                     } catch {
-                        Alert.alert('Error', 'No se pudo quitar el lugar.');
+                        Alert.alert(t('common.error'), t('places.removeFailed'));
                     } finally {
                         setBusyId(null);
                     }
@@ -126,27 +130,27 @@ export default function ZonesScreen() {
     };
 
     const canAdd = places.length < MAX_TRACKED_PLACES;
-    const radiusLabel = (m?: number) => `radio ${(m ?? radiusKm * 1000) / 1000} km`;
+    const radiusLabel = (m?: number) => t('zones.radiusShort', { km: (m ?? radiusKm * 1000) / 1000 });
 
     return (
         <View style={styles.screen}>
             <Stack.Screen
                 options={{
-                    title: 'Mis zonas',
-                    headerBackTitle: 'Ajustes',
+                    title: t('settings.myZones'),
+                    headerBackTitle: t('zones.backSettings'),
                     headerStyle: { backgroundColor: DS.bg },
                     headerTintColor: DS.text,
                     headerShadowVisible: false,
                 }}
             />
             <ScrollView contentContainerStyle={[styles.content, contentColumn]}>
-                <Text style={styles.intro}>Te avisamos de cortes en cada zona activa, estés donde estés.</Text>
+                <Text style={styles.intro}>{t('zones.intro')}</Text>
 
                 <ZoneCard
                     Icon={MapPin}
                     color={DS.amber}
-                    name="Mi zona"
-                    place={home?.label ?? (home ? 'Tu ubicación actual' : 'Sin definir')}
+                    name={t('settings.myZone')}
+                    place={home?.label ?? (home ? t('common.yourCurrentLocation') : t('zones.notSet'))}
                     radius={radiusLabel()}
                     gps={!!home && !home.manual}
                 />
@@ -171,7 +175,7 @@ export default function ZonesScreen() {
                                     onValueChange={v => toggle(place, v)}
                                     trackColor={{ true: DS.amber, false: DS.surfaceVar }}
                                     thumbColor={place.enabled ? DS.ink : DS.textMuted}
-                                    accessibilityLabel={`Avisos de ${place.label}`}
+                                    accessibilityLabel={t('zones.alertsFor', { place: place.label })}
                                 />
                             ) : null}
                         />
@@ -187,12 +191,12 @@ export default function ZonesScreen() {
                     activeOpacity={0.75}
                 >
                     <Plus size={18} color={canAdd ? DS.amber : DS.textMuted} />
-                    <Text style={[styles.addText, !canAdd && { color: DS.textMuted }]}>Agregar lugar</Text>
+                    <Text style={[styles.addText, !canAdd && { color: DS.textMuted }]}>{t('zones.addPlace')}</Text>
                 </TouchableOpacity>
                 <Text style={styles.limit}>
                     {canAdd
-                        ? `Podés seguir hasta ${MAX_TRACKED_PLACES} lugares además de tu zona · ${places.length} de ${MAX_TRACKED_PLACES}`
-                        : `Llegaste al máximo de ${MAX_TRACKED_PLACES} lugares. Borrá uno para agregar otro.`}
+                        ? t('zones.limitCan', { max: MAX_TRACKED_PLACES, n: places.length })
+                        : t('zones.limitReached', { max: MAX_TRACKED_PLACES })}
                 </Text>
             </ScrollView>
 
@@ -219,23 +223,24 @@ export default function ZonesScreen() {
  * vacía y no se entiende para qué sirve el botón "Agregar lugar".
  */
 function PlacesGuide() {
+    const { t } = useTranslation();
     const tips: { Icon: typeof Home; text: string }[] = [
         {
             Icon: Home,
-            text: `Sumá hasta ${MAX_TRACKED_PLACES} lugares además de tu zona: la casa de tus papás, el trabajo o el colegio de los chicos.`,
+            text: t('zones.tip1', { max: MAX_TRACKED_PLACES }),
         },
         {
             Icon: Bell,
-            text: 'Te avisamos si hay un corte cerca de cualquiera de ellos, aunque vos estés en otro lado.',
+            text: t('zones.tip2'),
         },
         {
             Icon: SlidersHorizontal,
-            text: 'Cada lugar tiene su propio radio de aviso y podés pausarlo sin borrarlo.',
+            text: t('zones.tip3'),
         },
     ];
     return (
         <View style={styles.guide}>
-            <Text style={styles.guideTitle}>¿Para qué sirven los lugares?</Text>
+            <Text style={styles.guideTitle}>{t('zones.guideTitle')}</Text>
             {tips.map(({ Icon, text }) => (
                 <View key={text} style={styles.guideRow}>
                     <Icon size={18} color={DS.amber} />
@@ -311,25 +316,28 @@ function PlaceSheet({ place, busy, onClose, onRadius, onRemove }: {
     onRadius: (radius_m: number) => void;
     onRemove: () => void;
 }) {
+    const { t } = useTranslation();
     const { bottom } = useSafeAreaInsets();
+    const drag = useSheetDrag({ onDismiss: onClose, resetKey: place?.id });
+    useBackToClose(place != null, onClose, { inModal: true });
     return (
         <Modal visible={place != null} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
             <View style={styles.sheetRoot}>
-                <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Cerrar" />
-                <View style={[styles.sheet, { paddingBottom: bottom + 24 }]}>
-                    <View style={styles.handle} />
+                <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel={t('common.close')} />
+                <Animated.View style={[styles.sheet, { paddingBottom: bottom + 24 }, drag.translateStyle]} onLayout={drag.onLayout}>
+                    <SheetGrabber panHandlers={drag.panHandlers} onClose={onClose} sidePadding={20} />
                     <Text style={styles.sheetTitle} numberOfLines={1}>{place?.label}</Text>
                     {/* Старый бэкенд radius_m не отдает и PATCH не знает — тогда только удалить. */}
                     {place?.radius_m != null && (
                         <View style={styles.field}>
-                            <Text style={styles.fieldLabel}>RADIO DE AVISO</Text>
+                            <Text style={styles.fieldLabel}>{t('zones.radiusCaps')}</Text>
                             <RadiusChips value={place.radius_m} onChange={onRadius} disabled={busy} />
                         </View>
                     )}
                     <TouchableOpacity style={styles.removeButton} onPress={onRemove} disabled={busy}>
-                        {busy ? <ActivityIndicator color={DS.redLight} /> : <Text style={styles.removeText}>Dejar de seguir este lugar</Text>}
+                        {busy ? <ActivityIndicator color={DS.redLight} /> : <Text style={styles.removeText}>{t('zones.unfollowThis')}</Text>}
                     </TouchableOpacity>
-                </View>
+                </Animated.View>
             </View>
         </Modal>
     );
@@ -343,11 +351,15 @@ function NewPlaceSheet({ visible, used, onClose, onAdded }: {
     onAdded: (place: TrackedPlaceWithSettings) => void;
 }) {
     const { bottom } = useSafeAreaInsets();
+    const drag = useSheetDrag({ onDismiss: onClose, resetKey: visible });
+    useBackToClose(visible, onClose, { inModal: true });
     const [name, setName] = useState('');
     const [address, setAddress] = useState('');
     const [focused, setFocused] = useState<'name' | 'address' | null>(null);
     const [radius, setRadius] = useState(DEFAULT_PLACE_RADIUS_M);
     const [saving, setSaving] = useState(false);
+
+    const { t } = useTranslation();
 
     useEffect(() => {
         if (!visible) { setName(''); setAddress(''); setFocused(null); setRadius(DEFAULT_PLACE_RADIUS_M); }
@@ -360,14 +372,14 @@ function NewPlaceSheet({ visible, used, onClose, onAdded }: {
         try {
             const found = await searchAddress(q);
             if (!found) {
-                Alert.alert('No encontrada', 'No encontramos esa dirección en Paraguay. Probá con barrio y ciudad, por ejemplo "Villa Morra, Asunción".');
+                Alert.alert(t('places.notFoundTitle'), t('places.notFoundBody'));
                 return;
             }
             // Свое имя ("Casa de mamá") понятнее адреса, особенно в пуше.
             onAdded(await addTrackedPlaceWithRadius({ ...found, label: name.trim() || found.label }, radius));
         } catch (err: any) {
             const detail = err?.response?.data?.detail;
-            Alert.alert('Error', typeof detail === 'string' ? detail : 'No se pudo agregar el lugar.');
+            Alert.alert(t('common.error'), typeof detail === 'string' ? detail : t('places.addFailed'));
         } finally {
             setSaving(false);
         }
@@ -376,27 +388,27 @@ function NewPlaceSheet({ visible, used, onClose, onAdded }: {
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
             <KeyboardAvoidingView style={styles.sheetRoot} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-                <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Cerrar" />
-                <View style={[styles.sheet, { paddingBottom: bottom + 24 }]}>
-                    <View style={styles.handle} />
-                    <Text style={styles.sheetTitle}>Nuevo lugar</Text>
+                <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel={t('common.close')} />
+                <Animated.View style={[styles.sheet, { paddingBottom: bottom + 24 }, drag.translateStyle]} onLayout={drag.onLayout}>
+                    <SheetGrabber panHandlers={drag.panHandlers} onClose={onClose} sidePadding={20} />
+                    <Text style={styles.sheetTitle}>{t('zones.newPlace')}</Text>
 
                     <View style={styles.field}>
-                        <Text style={styles.fieldLabel}>NOMBRE</Text>
+                        <Text style={styles.fieldLabel}>{t('zones.nameCaps')}</Text>
                         <TextInput
                             style={[styles.input, focused === 'name' && styles.inputFocused]}
                             value={name}
                             onChangeText={setName}
                             onFocus={() => setFocused('name')}
                             onBlur={() => setFocused(null)}
-                            placeholder="Ej: Casa de mamá"
+                            placeholder={t('zones.namePh')}
                             placeholderTextColor={DS.textMuted}
                             maxLength={60}
                         />
                     </View>
 
                     <View style={styles.field}>
-                        <Text style={styles.fieldLabel}>DIRECCIÓN O BARRIO</Text>
+                        <Text style={styles.fieldLabel}>{t('zones.addressCaps')}</Text>
                         <View style={[styles.input, styles.inputRow, focused === 'address' && styles.inputFocused]}>
                             <MapPin size={16} color={DS.textMuted} />
                             <TextInput
@@ -405,7 +417,7 @@ function NewPlaceSheet({ visible, used, onClose, onAdded }: {
                                 onChangeText={setAddress}
                                 onFocus={() => setFocused('address')}
                                 onBlur={() => setFocused(null)}
-                                placeholder="Ej: Fernando de la Mora, Central"
+                                placeholder={t('zones.addressPh')}
                                 placeholderTextColor={DS.textMuted}
                                 returnKeyType="done"
                                 onSubmitEditing={save}
@@ -414,20 +426,20 @@ function NewPlaceSheet({ visible, used, onClose, onAdded }: {
                     </View>
 
                     <View style={styles.field}>
-                        <Text style={styles.fieldLabel}>RADIO DE AVISO</Text>
+                        <Text style={styles.fieldLabel}>{t('zones.radiusCaps')}</Text>
                         <RadiusChips value={radius} onChange={setRadius} />
                     </View>
 
-                    <Text style={styles.sheetHint}>{used + 1} de {MAX_TRACKED_PLACES} lugares</Text>
+                    <Text style={styles.sheetHint}>{t('zones.countOf', { n: used + 1, max: MAX_TRACKED_PLACES })}</Text>
 
                     <PrimaryButton
-                        label={saving ? undefined : 'Guardar lugar'}
+                        label={saving ? undefined : t('zones.save')}
                         onPress={save}
                         disabled={saving || address.trim().length < 3}
                     >
                         {saving ? <ActivityIndicator color={DS.ink} /> : null}
                     </PrimaryButton>
-                </View>
+                </Animated.View>
             </KeyboardAvoidingView>
         </Modal>
     );
@@ -575,16 +587,10 @@ const styles = StyleSheet.create({
         backgroundColor: DS.surface,
         borderTopLeftRadius: 20,
         borderTopRightRadius: 20,
-        paddingTop: 10,
+        // Arriba va la barra de 28 px de SheetGrabber (manija y X).
+        paddingTop: 0,
         paddingHorizontal: 20,
         gap: 16,
-    },
-    handle: {
-        alignSelf: 'center',
-        width: 36,
-        height: 4,
-        borderRadius: 2,
-        backgroundColor: '#475569',
     },
     sheetTitle: {
         color: DS.text,

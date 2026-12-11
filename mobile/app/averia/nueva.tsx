@@ -16,10 +16,11 @@ import { reverseGeocode } from '../../src/utils/reverseGeocode';
 import { DangerNote } from '../../src/hazards/DangerNote';
 import { CameraCapture, Fix } from '../../src/hazards/CameraCapture';
 import {
-    CATEGORIES, categoryLabel, createHazard, HazardCategory, hazardErrorMessage, HAZARD_BG, HAZARD_COLOR, isTreeCategory,
+    CATEGORIES, categoryLabel, categorySub, createHazard, HazardCategory, hazardErrorMessage, HAZARD_BG, HAZARD_COLOR, isTreeCategory,
 } from '../../src/hazards/api';
 import { buildMuniMessage, isAsuncion, MUNI_WHATSAPP_DISPLAY, muniWhatsAppUrl } from '../../src/hazards/municipalidad';
 import { EXAMPLES } from '../../src/hazards/examples';
+import { currentLanguage, useTranslation } from '../../src/i18n';
 
 /**
  * «Veo una avería» (docs/design/averia.md): ¿qué ves? → cámara → revisar →
@@ -30,6 +31,7 @@ type Step = 'category' | 'camera' | 'review' | 'sent';
 
 
 export default function NewHazardScreen() {
+    const { t } = useTranslation();
     const router = useRouter();
     const { top, bottom } = useSafeAreaInsets();
     const [step, setStep] = useState<Step>('category');
@@ -59,7 +61,7 @@ export default function NewHazardScreen() {
             });
             setStep('sent');
         } catch (e) {
-            Alert.alert('No se pudo mandar', hazardErrorMessage(e));
+            Alert.alert(t('newHazard.sendFailed'), hazardErrorMessage(e));
         } finally {
             setSending(false);
         }
@@ -93,25 +95,26 @@ export default function NewHazardScreen() {
             <Stack.Screen options={{ headerShown: false }} />
             {step !== 'sent' && (
                 <View style={styles.header}>
-                    <TouchableOpacity onPress={back} style={styles.headerBtn} accessibilityLabel="Atrás"><ArrowLeft size={22} color={DS.text} /></TouchableOpacity>
-                    <Text style={styles.headerTitle}>{step === 'review' ? 'Revisá tu aviso' : 'Reportar avería'}</Text>
+                    <TouchableOpacity onPress={back} style={styles.headerBtn} accessibilityLabel={t('common.back')}><ArrowLeft size={22} color={DS.text} /></TouchableOpacity>
+                    <Text style={styles.headerTitle}>{step === 'review' ? t('newHazard.titleReview') : t('newHazard.title')}</Text>
                 </View>
             )}
             <ScrollView contentContainerStyle={[styles.body, { paddingBottom: bottom + 16 }]} keyboardShouldPersistTaps="handled">
                 {step === 'category' && (
                     <>
                         <DangerNote compact />
-                        <Text style={styles.h2}>¿Qué ves?</Text>
+                        <Text style={styles.h2}>{t('newHazard.whatDoYouSee')}</Text>
                         <View style={styles.card}>
                             {CATEGORIES.map((c, i) => {
                                 const on = c.id === category;
+                                const sub = categorySub(c.id);
                                 return (
                                     <TouchableOpacity key={c.id} onPress={() => setCategory(c.id)} activeOpacity={0.8}
                                         style={[styles.catRow, on && styles.catRowOn, i < CATEGORIES.length - 1 && styles.catDivider]}
                                         accessibilityRole="radio" accessibilityState={{ checked: on }}>
                                         <View style={styles.catText}>
-                                            <Text style={[styles.catLabel, on && styles.catLabelOn]}>{c.label}</Text>
-                                            {c.sub ? <Text style={styles.catSub}>{c.sub}</Text> : null}
+                                            <Text style={[styles.catLabel, on && styles.catLabelOn]}>{categoryLabel(c.id)}</Text>
+                                            {sub ? <Text style={styles.catSub}>{sub}</Text> : null}
                                         </View>
                                         <View style={[styles.radio, on && styles.radioOn]}>{on && <View style={styles.radioDot} />}</View>
                                     </TouchableOpacity>
@@ -121,19 +124,19 @@ export default function NewHazardScreen() {
                         <View style={styles.example}>
                             <View>
                                 <Image source={isTreeCategory(category) ? EXAMPLES.tree : EXAMPLES.cable} style={styles.exampleImg} />
-                                <Text style={styles.exampleTag}>EJEMPLO</Text>
+                                <Text style={styles.exampleTag}>{t('newHazard.exampleTag')}</Text>
                             </View>
                             <View style={{ flex: 1, gap: 3 }}>
-                                <Text style={styles.exampleTitle}>Así sirve la foto</Text>
+                                <Text style={styles.exampleTitle}>{t('newHazard.exampleTitle')}</Text>
                                 <Text style={styles.exampleText}>
                                     {isTreeCategory(category)
-                                        ? 'Desde la vereda, que se vea el árbol entero y la calle.'
-                                        : 'Desde lejos, que se vea el poste o el cable y la calle.'}
+                                        ? t('newHazard.exampleTree')
+                                        : t('newHazard.exampleCable')}
                                 </Text>
                             </View>
                         </View>
-                        <PrimaryButton icon={<Camera size={19} color={DS.ink} />} label="Sacar foto" onPress={() => setStep('camera')} />
-                        <Text style={styles.note}>La foto se saca con la cámara de la app: así sabemos que es de acá y de ahora.</Text>
+                        <PrimaryButton icon={<Camera size={19} color={DS.ink} />} label={t('camera.shoot')} onPress={() => setStep('camera')} />
+                        <Text style={styles.note}>{t('newHazard.inAppCamera')}</Text>
                     </>
                 )}
 
@@ -141,24 +144,24 @@ export default function NewHazardScreen() {
                     <>
                         <View>
                             <Image source={{ uri: photo.uri }} style={styles.reviewImg} />
-                            <View style={styles.blurBadge}><Shield size={12} color={DS.textMid} /><Text style={styles.blurBadgeText}>Tapamos caras y patentes antes de publicar</Text></View>
+                            <View style={styles.blurBadge}><Shield size={12} color={DS.textMid} /><Text style={styles.blurBadgeText}>{t('newHazard.blurBadge')}</Text></View>
                         </View>
                         <View style={styles.card}>
-                            <InfoRow icon={<Zap size={18} color={HAZARD_COLOR} />} label={categoryLabel(category)} action="Cambiar" onAction={() => setStep('category')} />
-                            <InfoRow icon={<MapPin size={18} color={DS.amber} />} label={address ?? 'Ubicación de la foto'} sub={fix.accuracy != null ? `±${Math.round(fix.accuracy)} m` : undefined} />
-                            <InfoRow icon={<Clock3 size={18} color={DS.textMuted} />} label="Foto de recién" last />
+                            <InfoRow icon={<Zap size={18} color={HAZARD_COLOR} />} label={categoryLabel(category)} action={t('common.change')} onAction={() => setStep('category')} />
+                            <InfoRow icon={<MapPin size={18} color={DS.amber} />} label={address ?? t('newHazard.photoLocation')} sub={fix.accuracy != null ? `±${Math.round(fix.accuracy)} m` : undefined} />
+                            <InfoRow icon={<Clock3 size={18} color={DS.textMuted} />} label={t('newHazard.freshPhoto')} last />
                         </View>
                         <TextInput
                             value={comment}
-                            onChangeText={t => setComment(t.slice(0, 280))}
-                            placeholder="Agregá un detalle (opcional)"
+                            onChangeText={text => setComment(text.slice(0, 280))}
+                            placeholder={t('newHazard.commentPlaceholder')}
                             placeholderTextColor={DS.textMuted}
                             style={styles.input}
                             multiline
                         />
-                        <View style={styles.privacy}><Shield size={15} color={DS.textMuted} /><Text style={styles.privacyText}>Lo revisamos antes de publicarlo. Tapamos caras y patentes, y no mostramos quién lo mandó.</Text></View>
-                        <PrimaryButton label={sending ? 'Mandando…' : 'Enviar para revisión'} onPress={send} disabled={sending} loading={sending} />
-                        <SecondaryButton icon={<Camera size={17} color={DS.textMid} />} label="Sacar otra" onPress={() => setStep('camera')} />
+                        <View style={styles.privacy}><Shield size={15} color={DS.textMuted} /><Text style={styles.privacyText}>{t('newHazard.privacy')}</Text></View>
+                        <PrimaryButton label={sending ? t('newHazard.sending') : t('newHazard.submit')} onPress={send} disabled={sending} loading={sending} />
+                        <SecondaryButton icon={<Camera size={17} color={DS.textMid} />} label={t('newHazard.retake')} onPress={() => setStep('camera')} />
                     </>
                 )}
 
@@ -188,6 +191,7 @@ function SentStep({ category, photoUri, takenAt, fix, address, city, onDone }: {
     onDone: () => void;
 }) {
     const [copied, setCopied] = useState(false);
+    const { t } = useTranslation();
     const muni = category === 'arbol_calle' && isAsuncion(city);
     const message = buildMuniMessage({ address, latitude: fix.latitude, longitude: fix.longitude, takenAt });
 
@@ -214,7 +218,7 @@ function SentStep({ category, photoUri, takenAt, fix, address, city, onDone }: {
     };
     const sharePhoto = async () => {
         if (await Sharing.isAvailableAsync()) {
-            await Sharing.shareAsync(photoUri, { mimeType: 'image/jpeg', dialogTitle: 'Mandá la foto a la Municipalidad' });
+            await Sharing.shareAsync(photoUri, { mimeType: 'image/jpeg', dialogTitle: t('newHazard.sharePhotoTitle') });
         }
     };
 
@@ -223,21 +227,21 @@ function SentStep({ category, photoUri, takenAt, fix, address, city, onDone }: {
             <View style={[styles.sentHead, !muni && styles.sentHeadCentered]}>
                 <View style={[styles.sentIcon, muni && styles.sentIconSmall]}><Clock3 size={muni ? 24 : 46} color={HAZARD_COLOR} /></View>
                 <View style={muni ? { flex: 1 } : { alignItems: 'center' }}>
-                    <Text style={[styles.sentTitle, !muni && { textAlign: 'center' }]}>Recibimos tu aviso</Text>
+                    <Text style={[styles.sentTitle, !muni && { textAlign: 'center' }]}>{t('newHazard.receivedTitle')}</Text>
                     <Text style={[styles.sentText, !muni && { textAlign: 'center', maxWidth: 310 }]}>
-                        {muni ? 'Lo revisamos y lo publicamos en el mapa.' : 'Lo revisamos y, si está todo bien, lo publicamos en el mapa. Te avisamos cuando salga.'}
+                        {muni ? t('newHazard.receivedMuni') : t('newHazard.received')}
                     </Text>
                 </View>
             </View>
             {muni ? (
                 <>
-                    <Text style={styles.muniLead}>Para que lo retiren, avisá también al servicio de limpieza de la Municipalidad:</Text>
+                    <Text style={styles.muniLead}>{t('newHazard.muniLead')}</Text>
                     <View style={styles.muniCard}>
                         <View style={styles.muniHead}>
                             <View style={styles.muniIcon}><TreeDeciduous size={18} color="#4ADE80" /></View>
                             <View style={{ flex: 1 }}>
-                                <Text style={styles.muniTitle}>Avisá a la Municipalidad</Text>
-                                <Text style={styles.muniSub}>Servicio de limpieza · WhatsApp {MUNI_WHATSAPP_DISPLAY}</Text>
+                                <Text style={styles.muniTitle}>{t('newHazard.muniTitle')}</Text>
+                                <Text style={styles.muniSub}>{t('newHazard.muniSub', { phone: MUNI_WHATSAPP_DISPLAY })}</Text>
                             </View>
                         </View>
                         <View style={styles.muniPreview}>
@@ -246,29 +250,30 @@ function SentStep({ category, photoUri, takenAt, fix, address, city, onDone }: {
                         </View>
                         <TouchableOpacity style={styles.waBtn} onPress={sendWhatsApp} activeOpacity={0.85}>
                             <MessageCircle size={18} color="#25D366" />
-                            <Text style={styles.waText}>Mandar por WhatsApp</Text>
+                            <Text style={styles.waText}>{t('newHazard.sendWhatsApp')}</Text>
                         </TouchableOpacity>
                         {Platform.OS !== 'web' && (
                             <TouchableOpacity style={styles.smallBtn} onPress={sharePhoto} activeOpacity={0.85}>
                                 <Camera size={15} color={DS.textMid} />
-                                <Text style={styles.smallBtnText}>Compartir la foto</Text>
+                                <Text style={styles.smallBtnText}>{t('newHazard.sharePhoto')}</Text>
                             </TouchableOpacity>
                         )}
                         <TouchableOpacity style={styles.smallBtn} onPress={copy} activeOpacity={0.85}>
                             {copied ? <Check size={15} color={DS.greenLight} /> : <Copy size={15} color={DS.textMid} />}
-                            <Text style={[styles.smallBtnText, copied && { color: DS.greenLight }]}>{copied ? 'Copiado' : 'Copiar mensaje'}</Text>
+                            <Text style={[styles.smallBtnText, copied && { color: DS.greenLight }]}>{copied ? t('newHazard.copied') : t('newHazard.copyMessage')}</Text>
                         </TouchableOpacity>
                         <Text style={styles.muniFoot}>
-                            {Platform.OS !== 'web' ? 'WhatsApp se abre con el mensaje; la foto la mandás con «Compartir la foto». ' : ''}
-                            Lo mandás vos desde tu WhatsApp. LuzAlerts no está afiliado a la Municipalidad.
+                            {Platform.OS !== 'web' ? t('newHazard.muniFootNative') : ''}
+                            {t('newHazard.muniFoot')}
+                            {currentLanguage() !== 'es' ? ` ${t('newHazard.muniMessageNote')}` : ''}
                         </Text>
                     </View>
                 </>
             ) : (
                 <DangerNote compact />
             )}
-            <PrimaryButton label="Listo" onPress={onDone} />
-            {!muni && <SecondaryButton icon={<Phone size={17} color={DS.textMid} />} label="Llamar al 160" onPress={() => Linking.openURL('tel:160').catch(() => {})} />}
+            <PrimaryButton label={t('common.done')} onPress={onDone} />
+            {!muni && <SecondaryButton icon={<Phone size={17} color={DS.textMid} />} label={t('common.call160')} onPress={() => Linking.openURL('tel:160').catch(() => {})} />}
         </View>
     );
 }

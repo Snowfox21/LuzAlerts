@@ -21,7 +21,8 @@ const MAP_TOKENS = {
   labelMinor: '#7a8aa8',
 };
 
-const DarkMap = ({ h = 340, markerSelected = null }) => {
+// resolved: 'one' (por defecto, como antes), 'none' (filtro apagado) o 'many' (filtro prendido después de un temporal)
+const DarkMap = ({ h = 340, markerSelected = null, resolved = 'one' }) => {
   const W = 393;
   const T = MAP_TOKENS;
   const hRoadsAll = [
@@ -158,7 +159,14 @@ const DarkMap = ({ h = 340, markerSelected = null }) => {
       <MapPin cx={156} cy={150} color="#EF4444" pulse={true} selected={markerSelected==='activo'}/>
       <MapPin cx={48}  cy={278} color="#EF4444" pulse={false}/>
       {/* Markers — resuelto (green) */}
-      <MapPin cx={350} cy={132} color="#22C55E" pulse={false}/>
+      {resolved !== 'none' && <MapPin cx={350} cy={132} color="#22C55E" pulse={false}/>}
+      {resolved === 'many' && <>
+        <MapPin cx={128} cy={232} color="#22C55E" pulse={false}/>
+        <MapPin cx={292} cy={178} color="#22C55E" pulse={false}/>
+        <MapPin cx={60}  cy={160} color="#22C55E" pulse={false}/>
+        <MapPin cx={196} cy={318} color="#22C55E" pulse={false}/>
+        <MapPin cx={338} cy={300} color="#22C55E" pulse={false}/>
+      </>}
       {/* Marker — crowdsource (violet) */}
       <MapPin cx={224} cy={94}  color="#A855F7" pulse={false} crowd={true}/>
     </svg>
@@ -177,6 +185,31 @@ const SquareMarker = ({ cx, cy, color, size = 24 }) => {
     </g>
   );
 };
+
+// Avería: mismo cuadrado que los cortes, en naranja y con un rayo (peligro
+// eléctrico en general: cable, poste, chispas, árbol)
+const AVERIA_COLOR = '#FB923C';
+const AveriaMarker = ({ cx, cy, size = 24 }) => {
+  const k = size / 24;
+  return (
+    <g transform={`translate(${cx - size/2} ${cy - size/2})`}>
+      <rect width={size} height={size} rx={5 * k} fill={AVERIA_COLOR} stroke="rgba(0,0,0,0.35)" strokeWidth="1"/>
+      <g transform={`translate(${size*0.2} ${size*0.2}) scale(${size*0.6/24})`} fill="#0F172A" stroke="#0F172A" strokeWidth={1.6} strokeLinejoin="round">
+        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+      </g>
+    </g>
+  );
+};
+
+// Zona afectada (solo eventos masivos, p. ej. un temporal, según medios): círculo
+// rojo casi transparente con el marcador de avería (cuadrado naranja con rayo)
+// al centro. Dice «hay problemas en algún lugar de esta zona», sin punto exacto.
+const ZoneMarker = ({ cx, cy, r = 110, logo = 26 }) => (
+  <g>
+    <circle cx={cx} cy={cy} r={r} fill="#EF4444" fillOpacity="0.10" stroke="#EF4444" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="6 5"/>
+    <AveriaMarker cx={cx} cy={cy} size={logo}/>
+  </g>
+);
 
 const MapPin = ({ cx, cy, color, pulse = false, selected = false, crowd = false }) => {
   const S = 24, my = cy - 14;
@@ -234,7 +267,7 @@ const MiniMap = ({ color = '#EF4444' }) => {
 };
 
 /* ── SCREEN 1: Onboarding ── */
-const ONBOARDING_TOTAL = 6;
+const ONBOARDING_TOTAL = 7;
 const OnboardingDots = ({ active }) => (
   <div style={{ display: 'flex', gap: 8, paddingTop: 4 }}>
     {Array.from({ length: ONBOARDING_TOTAL }).map((_, i) => (
@@ -247,7 +280,7 @@ const OnboardingSlide = ({ slide }) => {
   const slides = [
     { icon: IZap, color: '#F59E0B', title: 'Cortes de luz\nen tiempo real', body: 'Datos oficiales de la ANDE actualizados cada hora, más reportes de usuarios de toda Paraguay.', cta: 'Siguiente', dot: 0 },
     { icon: IPin, color: '#EF4444', title: 'Tu zona,\nsiempre actualizada', body: 'El mapa muestra cortes planificados y activos cerca de vos. Si hay un corte, podés reportarlo en un toque.', cta: 'Siguiente', dot: 1 },
-    { icon: IBell, color: '#0A84FF', title: 'Avisamos cuando\nhay un corte', body: 'Activá las notificaciones y la ubicación para recibir alertas cuando haya un corte a menos de 5 km.', cta: 'Activar y empezar', dot: 5 },
+    { icon: IBell, color: '#0A84FF', title: 'Avisamos cuando\nhay un corte', body: 'Activá las notificaciones y la ubicación para recibir alertas cuando haya un corte a menos de 5 km.', cta: 'Activar y empezar', dot: 6 },
   ];
   const s = slides[slide];
   const Icon = s.icon;
@@ -339,7 +372,88 @@ const OnboardingLegend = () => (
 );
 
 /* ── SCREEN 2: Mapa ── */
-const ScreenMap = ({ showSheet = false }) => (
+/* Leyenda del mapa (abajo a la izquierda, como en la app). «Resuelto» es además
+   el filtro: tocarlo muestra u oculta los resueltos. Por defecto, ocultos.
+   La elección se guarda en el teléfono y vale también para la lista. */
+const IEye = p => <Ico {...p}><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></Ico>;
+const IEyeOff = p => <Ico {...p}><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></Ico>;
+
+// Ícono de la leyenda: el mismo marcador del mapa, en chico
+const LegendIcon = ({ kind, color, off = false }) => (
+  <svg width="14" height="14" viewBox="0 0 14 14" style={{ flexShrink: 0, opacity: off ? 0.4 : 1 }}>
+    {kind === 'averia' ? (
+      <AveriaMarker cx={7} cy={7} size={13}/>
+    ) : kind === 'zona' ? (
+      <circle cx="7" cy="7" r="6" fill="#EF4444" fillOpacity="0.18" stroke="#F87171" strokeWidth="1.2" strokeDasharray="2.5 2"/>
+    ) : <SquareMarker cx={7} cy={7} color={color} size={13}/>}
+  </svg>
+);
+
+const MapLegend = ({ resolvedOn = false, averia = true, zona = false }) => {
+  const rows = [
+    { color: C.red, label: 'Activo' },
+    { color: C.amber, label: 'Programado' },
+    { color: C.green, label: 'Resuelto', toggle: true },
+    { color: C.violet, label: 'Vecinal' },
+    ...(averia ? [{ kind: 'averia', label: 'Avería' }] : []),
+    // Solo aparece mientras haya alguna zona afectada en el mapa.
+    ...(zona ? [{ kind: 'zona', label: 'Zona afectada' }] : []),
+  ];
+  return (
+    <div style={{ position: 'absolute', left: 12, bottom: 24, zIndex: 3, background: 'rgba(13,22,38,0.85)', borderRadius: 10, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 5 }}>
+      {rows.map(r => {
+        const off = r.toggle && !resolvedOn;
+        return (
+          <div key={r.label} style={{ display: 'flex', alignItems: 'center', gap: 6,
+            ...(r.toggle ? { margin: '1px -6px', padding: '3px 6px', borderRadius: 6, border: `1px solid ${resolvedOn ? 'rgba(74,222,128,0.45)' : '#475569'}` } : {}) }}>
+            <LegendIcon kind={r.kind} color={r.color} off={off}/>
+            <span style={{ fontSize: 11, fontWeight: 600, color: off ? C.textMuted : C.textMid }}>{r.label}</span>
+            {r.toggle && (off ? <IEyeOff size={12} color={C.textMuted}/> : <IEye size={12} color={C.greenL}/>)}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+/* Resumen «Cerca tuyo»: lo abierto en 2 km alrededor de tu ubicación (activos,
+   programados, reportes de vecinos y averías publicadas; la píldora de
+   averías solo aparece si hay alguna). El nombre del barrio o la ciudad es solo
+   la etiqueta, del geocodificador. */
+const ZoneSummary = ({ place = 'Villa Morra, Asunción', active = 1, planned = 2, reports = 1, averias = 1 }) => {
+  const total = active + planned + reports + averias;
+  const pill = (n, one, many, color, bg) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 5, height: 26, paddingInline: 9, borderRadius: 13, background: bg }}>
+      <div style={{ width: 7, height: 7, borderRadius: 4, background: color }}/>
+      <span style={{ fontSize: 12, fontWeight: 700, color }}>{n} {n === 1 ? one : many}</span>
+    </div>
+  );
+  return (
+    <div style={{ position: 'absolute', top: 10, left: 12, right: 12, zIndex: 3, background: 'rgba(15,23,42,0.92)', border: `1px solid ${C.border}`, borderRadius: 14, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8, boxShadow: '0 6px 18px rgba(0,0,0,0.4)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <IPin size={14} color={C.amber}/>
+        <span style={{ fontSize: 11, fontWeight: 600, color: C.textMuted, letterSpacing: 0.4, textTransform: 'uppercase' }}>Cerca tuyo</span>
+        <span style={{ fontSize: 13, fontWeight: 700, color: C.text, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{place}</span>
+        <IRight size={14} color={C.textMuted}/>
+      </div>
+      {total === 0 ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <IZap size={14} color={C.greenL}/>
+          <span style={{ fontSize: 13, fontWeight: 600, color: C.greenL }}>Sin cortes ni reportes ahora</span>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {pill(active, 'activo', 'activos', C.redL, 'rgba(239,68,68,0.14)')}
+          {pill(planned, 'programado', 'programados', C.amber, 'rgba(251,191,36,0.14)')}
+          {pill(reports, 'reporte', 'reportes', C.violetL, 'rgba(168,85,247,0.14)')}
+          {averias > 0 && pill(averias, 'avería', 'averías', AVERIA_COLOR, 'rgba(251,146,60,0.14)')}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const ScreenMap = ({ showSheet = false, showResolved = false, zone = {} }) => (
   <LuzDevice bgColor={C.bg}>
     {/* Top app bar */}
     <div style={{ height: 60, background: C.bg, display: 'flex', alignItems: 'center', padding: '0 8px', gap: 4, flexShrink: 0 }}>
@@ -351,7 +465,9 @@ const ScreenMap = ({ showSheet = false }) => (
     </div>
     {/* Map area */}
     <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-      <DarkMap h={showSheet ? 420 : 520} markerSelected={showSheet ? 'activo' : null}/>
+      <DarkMap h={showSheet ? 420 : 520} markerSelected={showSheet ? 'activo' : null} resolved={showResolved ? 'many' : 'none'}/>
+      <ZoneSummary {...zone}/>
+      {!showSheet && <MapLegend resolvedOn={showResolved}/>}
       {/* FABs */}
       <div style={{ position: 'absolute', bottom: showSheet ? 286 : 24, right: 16, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-end' }}>
         <div style={{ width: 48, height: 48, borderRadius: 24, background: C.surface, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 16px rgba(0,0,0,0.4)' }}>
@@ -469,8 +585,12 @@ const ScreenList = ({ empty = false }) => (
       <OutageCard status="programado" title="Gral. Santos c/ Mcal. Estigarribia" subtitle="Villa Morra, Asunción" time="Mañana 09:00"/>
       <OutageCard status="activo" title="Av. Eusebio Ayala y Cruz del Chaco" subtitle="Mburucuyá, Asunción" time="Hace 1h" reports={3} comments={5}/>
       <OutageCard status="reporte" title="Calle Pitiantuta c/ San Martín" subtitle="Sajonia, Asunción" time="Hace 34 min" reports={4} noTime/>
-      <OutageCard status="resuelto" title="Av. Aviadores del Chaco 3500" subtitle="Ycuá Satí, Asunción" time="Hace 2h" comments={12}/>
       <OutageCard status="programado" title="Dr. Morra c/ Brasil" subtitle="Las Mercedes, Asunción" time="Mañana 14:00"/>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '6px 0 2px' }}>
+        <ICheck size={14} color={C.greenL}/>
+        <span style={{ fontSize: 12, color: C.textMuted }}>6 cortes resueltos ocultos · </span>
+        <span style={{ fontSize: 12, fontWeight: 600, color: C.amber }}>Ver resueltos</span>
+      </div>
     </div>
     )}
     <BottomNav active="list"/>
@@ -566,4 +686,4 @@ const ScreenDetail = ({ crowdsource = false }) => (
   </LuzDevice>
 );
 
-Object.assign(window, { SquareMarker, OnboardingSlide, OnboardingLegend, OnboardingDots, SystemStatus, ScreenMap, ScreenList, ScreenDetail, DarkMap, MiniMap });
+Object.assign(window, { ZoneMarker, MapLegend, ZoneSummary, AveriaMarker, SquareMarker, OnboardingSlide, OnboardingLegend, OnboardingDots, SystemStatus, ScreenMap, ScreenList, ScreenDetail, DarkMap, MiniMap });
