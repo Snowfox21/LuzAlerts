@@ -299,13 +299,17 @@ interface MarkerProps {
     coordinate: LatLng;
     onPress?: (e: MarkerPressEvent) => void;
     pinColor?: string;
+    /** false: el toque pasa al mapa (punto de tu ubicación). */
+    tappable?: boolean;
+    /** Orden entre marcadores: uno negativo queda debajo de los demás. */
+    zIndex?: number;
     children?: React.ReactNode;
     // anchor, centerOffset, tracksViewChanges — нативные нюансы, на вебе
     // кастомная вьюха и так центрируется на точке, пропсы игнорируются.
 }
 
 export const Marker = forwardRef<MapMarker, MarkerProps>(function Marker(
-    { coordinate, onPress, pinColor, children },
+    { coordinate, onPress, pinColor, tappable = true, zIndex, children },
     ref,
 ) {
     const map = useContext(MapContext);
@@ -323,7 +327,8 @@ export const Marker = forwardRef<MapMarker, MarkerProps>(function Marker(
         // El elemento se centra en el punto (anchor center), así que la vista
         // del marcador puede tener cualquier tamaño.
         const element = document.createElement('div');
-        element.style.cursor = 'pointer';
+        element.style.cursor = tappable ? 'pointer' : 'default';
+        if (!tappable) element.style.pointerEvents = 'none';
         const onClick = (e: MouseEvent) => {
             // Si no, el mismo toque llega al mapa como onPress en un lugar vacío.
             e.stopPropagation();
@@ -353,6 +358,22 @@ export const Marker = forwardRef<MapMarker, MarkerProps>(function Marker(
     useEffect(() => {
         markerRef.current?.setLngLat([coordinate.longitude, coordinate.latitude]);
     }, [coordinate.latitude, coordinate.longitude]);
+
+    useEffect(() => {
+        const element = markerRef.current?.getElement();
+        if (!element || !map) return;
+        if (zIndex != null && zIndex < 0) {
+            // Un z-index negativo en CSS lo mandaría detrás del canvas de MapLibre.
+            // Para quedar debajo de los demás marcadores se pone primero entre
+            // ellos, justo después del canvas, con el orden normal del DOM.
+            element.style.zIndex = '';
+            const canvas = map.getCanvas();
+            const parent = element.parentElement;
+            if (parent && canvas.parentElement === parent) parent.insertBefore(element, canvas.nextSibling);
+        } else {
+            element.style.zIndex = zIndex == null ? '' : String(zIndex);
+        }
+    }, [host, zIndex, map]);
 
     if (!host) return null;
 

@@ -70,6 +70,8 @@ los lados (en horizontal, 360 px a la izquierda).
   Ajustes se ve enseguida.
 - **Punto:** el GPS si el teléfono está en Paraguay; si no, «Mi zona» de Ajustes. Sin
   ninguno de los dos, la tarjeta no aparece. «Centrar en mí» actualiza el punto.
+  Con la ubicación en vivo ([`ubicacion-en-vivo.md`](ubicacion-en-vivo.md)), el punto del
+  GPS se actualiza solo cuando te moviste más de 500 m desde el último punto contado.
 - **Etiqueta:** `CERCA TUYO` (11 px, 600, `--text-muted`) + barrio y ciudad del
   geocodificador (`Villa Morra, Asunción`; fuera de Asunción muchas veces solo la
   ciudad, `Luque`). Si el geocodificador falla, queda solo `CERCA TUYO`.

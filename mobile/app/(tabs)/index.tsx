@@ -31,6 +31,8 @@ import { HayLuzCard } from '../../src/temporal/HayLuzCard';
 import { markNewsSeen, shouldShowNews } from '../../src/news/news';
 import { clearDeferred, isDeferred } from '../../src/utils/permissionsDeferred';
 import { distanceMeters } from '../../src/utils/geo';
+import { useLiveLocation } from '../../src/map/useLiveLocation';
+import { UserLocationMarker } from '../../src/map/UserLocationMarker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Globo «Una avería cerca tuyo» (docs/design/averia.md, 8): una sola vez.
@@ -68,6 +70,10 @@ function LegendIcon({ color, off = false, hazard = false }: { color: string; off
 // Los marcadores de averías comparten markerRefs con los cortes: su clave es
 // negativa para no chocar con los ids de los cortes.
 const hazardKey = (id: number) => -id - 1;
+
+// «Cerca tuyo» sigue al GPS en vivo solo con saltos de más de esto
+// (docs/design/ubicacion-en-vivo.md, 4): no se recuenta a cada paso.
+const LIVE_POINT_MIN_MOVE_M = 500;
 
 const ASUNCION: Region = {
     latitude: -25.2637,
@@ -143,6 +149,32 @@ export default function MapScreen() {
     // Punto para el resumen «Cerca tuyo»: GPS dentro de Paraguay o, si no,
     // "Mi zona". Sin ninguno de los dos el resumen no se muestra.
     const [userPoint, setUserPoint] = useState<{ latitude: number; longitude: number } | null>(null);
+    // Punto azul en vivo (docs/design/ubicacion-en-vivo.md): solo con la pestaña a
+    // la vista, la app abierta y el permiso ya dado (acá no se pregunta).
+    const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+    useEffect(() => {
+        const sub = AppState.addEventListener('change', state => setAppActive(state === 'active'));
+        return () => sub.remove();
+    }, []);
+    const [locationAllowed, setLocationAllowed] = useState(false);
+    // El permiso se puede dar en otra pantalla (p. ej. Reportes) mientras el mapa
+    // sigue montado: al volver a la pestaña o a la app se revisa, sin preguntar.
+    useEffect(() => {
+        if (!isFocused || !appActive || locationAllowed) return;
+        let cancelled = false;
+        Location.getForegroundPermissionsAsync()
+            .then(({ status }) => {
+                if (!cancelled && status === 'granted') setLocationAllowed(true);
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [isFocused, appActive, locationAllowed]);
+    const live = useLiveLocation(isFocused && appActive, locationAllowed);
+    const liveFix = live.fix && isWithinParaguay(live.fix.latitude, live.fix.longitude) ? live.fix : null;
+    // El botón de centrar va en ámbar mientras el mapa está centrado en vos.
+    const [centeredOnMe, setCenteredOnMe] = useState(false);
     // El punto del resumen sale del GPS o, fuera de Paraguay / sin permiso, de «Mi zona».
     // true si el punto vino del GPS. Si no (todavía no hay punto o es «Mi zona»),
     // al volver al mapa se relee «Mi zona»: puede que recién la hayan guardado.
@@ -243,6 +275,7 @@ export default function MapScreen() {
                 const { status } = (await isDeferred('location'))
                     ? await Location.getForegroundPermissionsAsync()
                     : await Location.requestForegroundPermissionsAsync();
+                if (status === 'granted') setLocationAllowed(true);
                 const pos = status === 'granted'
                     ? (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }))
                     : null;
@@ -301,6 +334,15 @@ export default function MapScreen() {
         () => (showResolved ? outages : outages.filter(o => o.status !== OutageStatus.RESOLVED)),
         [outages, showResolved],
     );
+    // «Cerca tuyo» sigue al punto en vivo, pero solo si el punto ya era del GPS
+    // (o no había ninguno) y te moviste más de LIVE_POINT_MIN_MOVE_M.
+    useEffect(() => {
+        if (!liveFix || live.stale) return;
+        if (userPoint && !pointFromGpsRef.current) return;
+        if (userPoint && distanceMeters(userPoint.latitude, userPoint.longitude, liveFix.latitude, liveFix.longitude) <= LIVE_POINT_MIN_MOVE_M) return;
+        pointFromGpsRef.current = true;
+        setUserPoint({ latitude: liveFix.latitude, longitude: liveFix.longitude });
+    }, [liveFix, live.stale, userPoint]);
     const [areaCounts, setAreaCounts] = useState<NearbyCounts | null>(null);
     // Cuando cambia el punto, los números del punto anterior ya no valen: el
     // resumen se oculta hasta que lleguen los del nuevo (si el pedido falla, no
@@ -397,6 +439,7 @@ export default function MapScreen() {
         const target = pendingFocusRef.current;
         if (!target || !mapReadyRef.current) return;
         pendingFocusRef.current = null;
+        setCenteredOnMe(false);
         const region = { ...target, latitudeDelta: 0.01, longitudeDelta: 0.01 };
         saveRegion(region);
         mapRef.current?.animateToRegion(region, 600);
@@ -436,6 +479,7 @@ export default function MapScreen() {
     // Franja de zonas: aleja el mapa hasta que se vean todas.
     const showAllZones = () => {
         if (allZones.length === 0) return;
+        setCenteredOnMe(false);
         let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
         for (const z of allZones) {
             const dLat = (z.radius_m ?? 4000) / 111320;
@@ -451,10 +495,25 @@ export default function MapScreen() {
         mapRef.current?.animateToRegion(region, 650);
     };
 
+    const moveToMe = (latitude: number, longitude: number) => {
+        pointFromGpsRef.current = true;
+        setUserPoint({ latitude, longitude });
+        const region = { latitude, longitude, latitudeDelta: 0.06, longitudeDelta: 0.06 };
+        saveRegion(region);
+        mapRef.current?.animateToRegion(region, 650);
+        setCenteredOnMe(true);
+    };
+
     const centerOnUser = async () => {
         clearDeferred('location');
+        // Con el punto en vivo (y reciente) no se espera al GPS: se va a la última lectura.
+        if (liveFix && !live.stale) {
+            moveToMe(liveFix.latitude, liveFix.longitude);
+            return;
+        }
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted') return;
+        setLocationAllowed(true);
         const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
         if (!isWithinParaguay(pos.coords.latitude, pos.coords.longitude)) {
             const home = await homeRegion();
@@ -463,21 +522,13 @@ export default function MapScreen() {
                 pointFromGpsRef.current = false;
                 setUserPoint({ latitude: zone.latitude, longitude: zone.longitude });
             }
+            setCenteredOnMe(false);
             saveRegion(home);
             mapRef.current?.animateToRegion(home, 650);
             Alert.alert('Estás fuera de Paraguay', 'LuzAlerts muestra cortes solo en Paraguay, así que te llevamos a tu zona. Podés cambiarla en Ajustes.');
             return;
         }
-        pointFromGpsRef.current = true;
-        setUserPoint({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-        const region = {
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            latitudeDelta: 0.06,
-            longitudeDelta: 0.06,
-        };
-        saveRegion(region);
-        mapRef.current?.animateToRegion(region, 650);
+        moveToMe(pos.coords.latitude, pos.coords.longitude);
     };
 
     if (initialLoading) {
@@ -507,7 +558,10 @@ export default function MapScreen() {
                 onRegionChangeComplete={(region, details) => {
                     // Mount-события не должны затирать сохраненный viewport.
                     if (restoringRegionRef.current && !details.isGesture) return;
-                    if (details.isGesture) stopRestoreGuard();
+                    if (details.isGesture) {
+                        stopRestoreGuard();
+                        setCenteredOnMe(false);
+                    }
                     saveRegion(region);
                 }}
                 onMapReady={() => {
@@ -607,6 +661,9 @@ export default function MapScreen() {
                         lineDashPattern={[6, 5]}
                     />
                 ))}
+                {/* Tu ubicación en vivo (docs/design/ubicacion-en-vivo.md): encima de
+                    las zonas, debajo de los marcadores. */}
+                {liveFix && <UserLocationMarker fix={liveFix} stale={live.stale} epoch={mapEpoch} />}
                 {hayLuz.map(r => (
                     <Marker
                         key={`hayluz-${r.id}`}
@@ -763,7 +820,7 @@ export default function MapScreen() {
                 ]}
             >
                 <IconButton style={styles.locateButton} onPress={centerOnUser}>
-                    <LocateFixed size={21} color={DS.text} />
+                    <LocateFixed size={21} color={centeredOnMe ? DS.amber : DS.text} />
                 </IconButton>
                 {storm && (
                     <TouchableOpacity
