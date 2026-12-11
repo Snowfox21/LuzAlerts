@@ -16,7 +16,6 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preconnect" href="https://api.github.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
@@ -286,8 +285,9 @@
     </section>
 
     <!--
-      Las novedades salen de los Releases de GitHub del repositorio (ver README,
-      sección «Novedades del sitio»). Acá no se escriben a mano.
+      Las novedades salen de los Releases de GitHub del repositorio. El repo es
+      privado: scripts/sync-novedades.sh (cron en el VPS) los baja con un token
+      y los deja en /novedades.json. Acá no se escriben a mano.
     -->
     <section class="news" id="news" aria-label="Historial de versiones" aria-busy="true">
       <div id="news-skeleton" aria-hidden="true">
@@ -297,7 +297,7 @@
       <div id="news-list"></div>
       <p class="news-msg" id="news-msg" role="status" hidden></p>
       <noscript>
-        <p class="news-msg">Para ver las novedades activá JavaScript, o miralas en <a href="https://github.com/Snowfox21/LuzAlerts/releases">GitHub</a>.</p>
+        <p class="news-msg">Para ver las novedades activá JavaScript.</p>
       </noscript>
     </section>
 
@@ -376,13 +376,14 @@
     //   - cuerpo: Markdown con secciones «## Nuevo» y «## Corregido» y viñetas.
     //     El texto antes de la primera sección es la bajada de la entrada.
     //
-    // La API sin token permite 60 consultas por hora por IP del visitante, así
-    // que la respuesta se guarda 10 minutos en sessionStorage.
+    // El repositorio es privado, así que el navegador no puede leer la API de
+    // GitHub. scripts/sync-novedades.sh corre por cron en el VPS, baja los
+    // releases con un token de solo lectura y deja /novedades.json (mismo
+    // formato que la API: tag_name, name, body, created_at, published_at,
+    // draft, prerelease). La respuesta se guarda 10 minutos en sessionStorage.
     (function () {
-      var REPO = 'Snowfox21/LuzAlerts';
-      var API_URL = 'https://api.github.com/repos/' + REPO + '/releases?per_page=100';
-      var RELEASES_URL = 'https://github.com/' + REPO + '/releases';
-      var CACHE_KEY = 'luzalerts:releases:v1';
+      var API_URL = '/novedades.json';
+      var CACHE_KEY = 'luzalerts:releases:v2';
       var CACHE_TTL_MS = 10 * 60 * 1000;
       var TIME_ZONE = 'America/Asuncion';
 
@@ -406,7 +407,7 @@
       function loadReleases() {
         var cached = readCache();
         if (cached) return Promise.resolve(cached);
-        return fetch(API_URL, { headers: { Accept: 'application/vnd.github+json' } })
+        return fetch(API_URL, { cache: 'no-cache' })
           .then(function (r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
@@ -542,15 +543,8 @@
         return asDate(iso).toLocaleDateString('es-PY', { day: 'numeric', month: 'short', year: 'numeric' });
       }
 
-      function showMessage(text, withLink) {
+      function showMessage(text) {
         msg.textContent = text;
-        if (withLink) {
-          msg.appendChild(document.createTextNode(' '));
-          var a = el('a', null, 'Ver en GitHub');
-          a.href = RELEASES_URL;
-          a.rel = 'noopener';
-          msg.appendChild(a);
-        }
         msg.hidden = false;
       }
 
@@ -573,7 +567,7 @@
         })
         .catch(function () {
           done();
-          showMessage('No pudimos cargar las novedades. Probá de nuevo en un rato.', true);
+          showMessage('No pudimos cargar las novedades. Probá de nuevo en un rato.');
         });
 
       // Calendario desplegable: un día con punto muestra solo las novedades de ese día.

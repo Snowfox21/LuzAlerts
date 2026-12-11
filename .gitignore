@@ -88,3 +88,6 @@ app-web/
 
 # Локальные настройки деплоя (адрес VPS)
 scripts/.deploy.env
+
+# Novedades: lo genera scripts/sync-novedades.sh (cron en el VPS)
+web/novedades.json
