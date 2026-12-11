@@ -49,6 +49,9 @@ class User(Base):
     notify_outages: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     notify_resolved: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     notify_radius_m: Mapped[int] = mapped_column(Integer, default=5000, server_default="5000", nullable=False)
+    # Idioma de la app en este dispositivo ("es", "en", "pt-BR"): los pushes
+    # salen en este idioma (docs/design/idioma.md).
+    locale: Mapped[str] = mapped_column(String(8), default="es", server_default="es", nullable=False)
     # La moderación rechazó una avería suya por «Contenido inapropiado»: no
     # puede mandar más averías (docs/design/moderacion.md).
     hazard_blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)

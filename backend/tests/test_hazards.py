@@ -7,6 +7,7 @@ from PIL import Image
 from sqlalchemy import func, select, update
 
 from app.config import settings
+from app.i18n import text_for
 from app.models import FeedbackMessage, HazardReport, HazardStatus, ModerationSession, User
 from app.moderation_auth import sha256, session_expiry
 
@@ -46,7 +47,8 @@ def pushes(monkeypatch):
     calls = []
 
     async def fake_notify(db, hazard, title, body):
-        calls.append((hazard.id, title, body))
+        # El texto se arma según el idioma del autor; acá, el de la app por defecto.
+        calls.append((hazard.id, text_for(title, "es"), text_for(body, "es")))
 
     monkeypatch.setattr("app.routers.moderation.notify_author", fake_notify)
     return calls

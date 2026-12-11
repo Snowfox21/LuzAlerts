@@ -67,6 +67,16 @@ El servidor guarda el idioma de cada dispositivo (`users.locale`, por defecto `e
 cada push en ese idioma: corte confirmado cerca, luz restaurada, recordatorio del reporte y
 avisos sobre la avería (publicada / no publicada).
 
+- La app manda su idioma en `POST /users/` (`locale`: `es`, `en` o `pt-BR`) al registrarse,
+  al activar los avisos y cada vez que la persona lo cambia en Ajustes.
+- Los textos del servidor viven en `backend/app/i18n.py`. Si un idioma no tiene un texto,
+  sale en español.
+- Lo que manda la ANDE en el aviso de un corte nuevo (el título del corte) va tal cual; solo
+  el encabezado del push se traduce.
+- Los errores que la app muestra tal cual (avería, soporte, lugares) salen en el idioma del
+  encabezado `Accept-Language`, que la app manda en cada pedido. El error «No se pudo
+  determinar la ubicación» de los reportes queda en español: la app lo reconoce por ese texto.
+
 ## Textos
 
 Los textos viven en `mobile/src/i18n/{es,en,pt-BR}.json`; `es.json` es la base. Un texto nuevo

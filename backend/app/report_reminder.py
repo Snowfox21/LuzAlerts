@@ -17,6 +17,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.i18n import tr
 from app.models import User, UserReport
 from app.notifications import _drop_web_push_subscriptions, _send_expo_push, _send_web_push
 from app.report_lifecycle import active_report_clause, alive_since_column, utcnow_naive
@@ -28,8 +29,8 @@ PARAGUAY_TZ = timezone(timedelta(hours=-3))
 QUIET_START_HOUR = 22  # desde las 22:00…
 QUIET_END_HOUR = 8     # …hasta las 08:00 no se mandan recordatorios
 
-PUSH_TITLE = "¿Sigue sin luz?"
-PUSH_TITLE_HAY_LUZ = "¿Sigue habiendo luz?"
+PUSH_TITLE = "push.reminder.title_sin_luz"
+PUSH_TITLE_HAY_LUZ = "push.reminder.title_hay_luz"
 REMINDER_TYPE = "report_reminder"
 
 
@@ -39,16 +40,15 @@ def is_quiet_hour(now_utc: datetime) -> bool:
     return hour >= QUIET_START_HOUR or hour < QUIET_END_HOUR
 
 
-def reminder_body(report: UserReport, now_utc: datetime) -> str:
+def reminder_body(report: UserReport, now_utc: datetime, locale: str = "es") -> str:
     """«Hace 10 h reportaste un corte en Villa Morra. Si nadie lo confirma, en 2 h se quita del mapa.»"""
     since = report.last_confirmed_at or report.created_at
     hours = max(1, round((now_utc - since).total_seconds() / 3600))
     left = max(1, settings.REPORT_AUTO_RESOLVE_HOURS - hours)
     place = report.barrio or report.city
-    where = f" en {place}" if place else ""
-    what = f"marcaste que había luz{where}" if report.kind == "hay_luz" else f"reportaste un corte{where}"
-    left_txt = "1 h" if left == 1 else f"{left} h"
-    return f"Hace {hours} h {what}. Si nadie lo confirma, en {left_txt} se quita del mapa."
+    where = tr(locale, "push.reminder.where", place=place) if place else ""
+    key = "push.reminder.body_hay_luz" if report.kind == "hay_luz" else "push.reminder.body_sin_luz"
+    return tr(locale, key, hours=hours, where=where, left=left)
 
 
 async def send_report_reminders(db: AsyncSession, now: datetime | None = None) -> int:
@@ -89,11 +89,11 @@ async def send_report_reminders(db: AsyncSession, now: datetime | None = None) -
         # Quien apagó los dos tipos de aviso en Ajustes no quiere pushes de la app.
         if not (user.notify_outages or user.notify_resolved):
             continue
-        body = reminder_body(report, now)
+        body = reminder_body(report, now, user.locale)
         data = {"type": REMINDER_TYPE, "report_id": report.id}
         if report.kind == "hay_luz":
             data["kind"] = "hay_luz"  # la app abre la versión «hay luz» de la pantalla
-        title = PUSH_TITLE_HAY_LUZ if report.kind == "hay_luz" else PUSH_TITLE
+        title = tr(user.locale, PUSH_TITLE_HAY_LUZ if report.kind == "hay_luz" else PUSH_TITLE)
         if user.fcm_token:
             await _send_expo_push([user.fcm_token], title, body, data)
             sent += 1
