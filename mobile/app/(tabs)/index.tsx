@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, PixelRatio, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, AppState, PixelRatio, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import MapView, { Circle, MapMarker, Marker, MapPressEvent, Region } from '../../src/maps';
 import { useFocusEffect, useGlobalSearchParams, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
@@ -10,6 +10,7 @@ import { AlertTriangle, ChevronRight, Eye, EyeOff, LocateFixed, Settings, Zap } 
 import { Outage, OutageSource, OutageStatus } from '../../src/api/types';
 import apiClient from '../../src/api/client';
 import { OutageCard } from '../../src/components/OutageCard';
+import { SheetGrabber, useBackToClose, useSheetDrag } from '../../src/components/SheetGestures';
 import { CHROME_MAX_FONT_SCALE, DS, IconButton, sharedStyles, statusMeta } from '../../src/components/DesignSystem';
 import { darkMapStyle } from '../../src/theme/mapStyle';
 import { getHomeZone, isWithinParaguay } from '../../src/utils/homeZone';
@@ -135,6 +136,19 @@ export default function MapScreen() {
     const tabBarHeight = useBottomTabBarHeight();
     const { width: windowWidth, height: windowHeight } = useWindowDimensions();
     const sideSheet = windowWidth > windowHeight;
+
+    // Tarjeta de abajo (docs/design/hojas-y-gestos.md): se cierra con la X,
+    // arrastrando la barra o con «atrás», además de tocando el mapa.
+    const closeCard = useCallback(() => {
+        setSelectedOutage(null);
+        setSelectedHazard(null);
+        setSelectedHayLuz(null);
+    }, []);
+    const cardKey = selectedOutage ? `o${selectedOutage.id}` : selectedHazard ? `h${selectedHazard.id}` : selectedHayLuz ? `l${selectedHayLuz.id}` : null;
+    const cardDrag = useSheetDrag({ onDismiss: closeCard, axis: sideSheet ? 'left' : 'down', resetKey: cardKey });
+    // Con una hoja abierta encima, «atrás» es de la hoja.
+    const sheetOnTop = chooserOpen || newsOpen || stormOpen || markOpen;
+    useBackToClose(cardKey != null && isFocused && !sheetOnTop, closeCard);
     // глобальные параметры: навигация идет на группу (tabs), сегмент может отличаться
     const { focusLat, focusLon } = useGlobalSearchParams<{ focusLat?: string; focusLon?: string }>();
     const pendingFocusRef = useRef<{ latitude: number; longitude: number } | null>(null);
@@ -846,7 +860,7 @@ export default function MapScreen() {
             </View>
 
             {selectedHayLuz && !selectedHazard && (
-                <View
+                <Animated.View
                     style={[
                         styles.sheet,
                         { maxHeight: windowHeight * SHEET_MAX_HEIGHT_RATIO },
@@ -854,10 +868,14 @@ export default function MapScreen() {
                             styles.sideSheet,
                             { width: Math.min(windowWidth * SIDE_SHEET_WIDTH_RATIO, SIDE_SHEET_MAX_WIDTH) },
                         ],
+                        cardDrag.translateStyle,
                     ]}
-                    onLayout={e => setSheetHeight(e.nativeEvent.layout.height)}
+                    onLayout={e => {
+                        setSheetHeight(e.nativeEvent.layout.height);
+                        cardDrag.onLayout(e);
+                    }}
                 >
-                    <View style={styles.handle} />
+                    <SheetGrabber panHandlers={cardDrag.panHandlers} onClose={closeCard} />
                     <ScrollView style={styles.sheetBody} contentContainerStyle={styles.hazardSheetBody} bounces={false}>
                         <HayLuzCard
                             key={selectedHayLuz.id}
@@ -872,11 +890,11 @@ export default function MapScreen() {
                             }}
                         />
                     </ScrollView>
-                </View>
+                </Animated.View>
             )}
 
             {selectedHazard && (
-                <View
+                <Animated.View
                     style={[
                         styles.sheet,
                         { maxHeight: windowHeight * SHEET_MAX_HEIGHT_RATIO },
@@ -884,10 +902,14 @@ export default function MapScreen() {
                             styles.sideSheet,
                             { width: Math.min(windowWidth * SIDE_SHEET_WIDTH_RATIO, SIDE_SHEET_MAX_WIDTH) },
                         ],
+                        cardDrag.translateStyle,
                     ]}
-                    onLayout={e => setSheetHeight(e.nativeEvent.layout.height)}
+                    onLayout={e => {
+                        setSheetHeight(e.nativeEvent.layout.height);
+                        cardDrag.onLayout(e);
+                    }}
                 >
-                    <View style={styles.handle} />
+                    <SheetGrabber panHandlers={cardDrag.panHandlers} onClose={closeCard} />
                     <ScrollView style={styles.sheetBody} contentContainerStyle={styles.hazardSheetBody} bounces={false}>
                         <HazardCard
                             // Una tarjeta por avería: el «lo veo» que termina tarde no marca otra.
@@ -901,7 +923,7 @@ export default function MapScreen() {
                             }}
                         />
                     </ScrollView>
-                </View>
+                </Animated.View>
             )}
 
             {hazardTip && !newsOpen && !selectedHazard && !selectedOutage && (
@@ -956,7 +978,7 @@ export default function MapScreen() {
             />
 
             {selectedOutage && (
-                <View
+                <Animated.View
                     style={[
                         styles.sheet,
                         { maxHeight: windowHeight * SHEET_MAX_HEIGHT_RATIO },
@@ -964,10 +986,14 @@ export default function MapScreen() {
                             styles.sideSheet,
                             { width: Math.min(windowWidth * SIDE_SHEET_WIDTH_RATIO, SIDE_SHEET_MAX_WIDTH) },
                         ],
+                        cardDrag.translateStyle,
                     ]}
-                    onLayout={e => setSheetHeight(e.nativeEvent.layout.height)}
+                    onLayout={e => {
+                        setSheetHeight(e.nativeEvent.layout.height);
+                        cardDrag.onLayout(e);
+                    }}
                 >
-                    <View style={styles.handle} />
+                    <SheetGrabber panHandlers={cardDrag.panHandlers} onClose={closeCard} />
                     <ScrollView style={styles.sheetBody} bounces={false}>
                         <OutageCard
                             outage={selectedOutage}
@@ -989,7 +1015,7 @@ export default function MapScreen() {
                         </TouchableOpacity>
                         <WhatsAppButton compact label={t('common.share')} onPress={() => shareOutage(selectedOutage)} />
                     </View>
-                </View>
+                </Animated.View>
             )}
         </View>
     );
@@ -1196,7 +1222,8 @@ const styles = StyleSheet.create({
         borderTopLeftRadius: 16,
         borderTopRightRadius: 16,
         paddingHorizontal: 16,
-        paddingTop: 10,
+        // Arriba va la barra de 28 px de SheetGrabber (manija y X).
+        paddingTop: 0,
         // La pantalla ya termina arriba de las pestañas: acá no hace falta sumar su altura.
         paddingBottom: 16,
         gap: 10,
@@ -1207,14 +1234,6 @@ const styles = StyleSheet.create({
     },
     sheetBody: {
         flexGrow: 0,
-    },
-    handle: {
-        alignSelf: 'center',
-        width: 36,
-        height: 4,
-        borderRadius: 2,
-        backgroundColor: '#475569',
-        marginBottom: 2,
     },
     sheetActions: {
         flexDirection: 'row',

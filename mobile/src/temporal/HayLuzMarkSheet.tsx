@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SheetGrabber, useBackToClose, useSheetDrag } from '../components/SheetGestures';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import { Plug } from 'lucide-react-native';
@@ -18,6 +19,8 @@ export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
 }) {
     const { bottom } = useSafeAreaInsets();
     const { t } = useTranslation();
+    const drag = useSheetDrag({ onDismiss: onClose, resetKey: visible });
+    useBackToClose(visible, onClose, { inModal: true });
     const [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null);
     const [address, setAddress] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -61,8 +64,8 @@ export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
             <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-                <View style={[styles.sheet, { paddingBottom: bottom + 16 }]}>
-                    <View style={styles.handle} />
+                <Animated.View style={[styles.sheet, { paddingBottom: bottom + 16 }, drag.translateStyle]} onLayout={drag.onLayout}>
+                    <SheetGrabber panHandlers={drag.panHandlers} onClose={onClose} sidePadding={16} />
                     <View style={styles.head}>
                         <PowerMarkerIcon size={40} iconSize={22} />
                         <View style={{ flex: 1 }}>
@@ -89,7 +92,7 @@ export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
                         {busy ? <ActivityIndicator color={DS.ink} /> : <Text style={styles.primaryText}>{t('hayLuz.submit')}</Text>}
                     </TouchableOpacity>
                     <TouchableOpacity onPress={onClose} style={styles.cancel}><Text style={styles.cancelText}>{t('common.cancel')}</Text></TouchableOpacity>
-                </View>
+                </Animated.View>
             </KeyboardAvoidingView>
         </Modal>
     );
@@ -98,7 +101,6 @@ export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
 const styles = StyleSheet.create({
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
     sheet: { backgroundColor: DS.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingHorizontal: 16, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
-    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: '#475569', marginTop: 10 },
     head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     title: { color: DS.text, fontSize: 18, fontWeight: '800' },
     address: { color: DS.textMid, fontSize: 13 },
