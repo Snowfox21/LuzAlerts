@@ -9,7 +9,7 @@ import { getOrCreateDeviceId } from '../utils/device';
 import { zoneFromGps } from '../utils/homeZone';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isDeferred } from '../utils/permissionsDeferred';
-import { currentLanguage, Language, onLanguageChosen } from '../i18n';
+import { currentLanguage, Language, loadStoredLanguage, onLanguageChosen } from '../i18n';
 
 // El mismo valor que ONBOARDING_KEY de app/onboarding.tsx (no se importa para no
 // arrastrar la pantalla al arranque).
@@ -73,6 +73,9 @@ export function registerDevice(): Promise<void> {
                 getOrCreateDeviceId(),
                 getExpoPushToken(),
                 getUserLocation(),
+                // Antes de leer currentLanguage(): el idioma elegido a mano
+                // tiene que estar cargado.
+                loadStoredLanguage(),
             ]);
 
             // За границей или при зоне, выбранной руками, координаты не

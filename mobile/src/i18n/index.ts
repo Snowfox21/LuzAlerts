@@ -79,12 +79,20 @@ export function dateLocale(): string {
     return DATE_LOCALE[currentLanguage()];
 }
 
-/** Lee el idioma elegido a mano (si lo hay). En el teléfono, al arrancar. */
-export async function loadStoredLanguage(): Promise<void> {
-    try {
-        const value = await AsyncStorage.getItem(STORAGE_KEY);
-        if (isLanguage(value) && value !== i18n.language) await i18n.changeLanguage(value);
-    } catch {}
+let storedLanguageLoad: Promise<void> | null = null;
+
+/** Lee el idioma elegido a mano (si lo hay). En el teléfono, al arrancar. La
+ *  lectura se hace una sola vez: quien llame después (el registro del
+ *  dispositivo) espera a la misma, así no manda al servidor el idioma del
+ *  teléfono antes de saber cuál eligió la persona. */
+export function loadStoredLanguage(): Promise<void> {
+    storedLanguageLoad ??= (async () => {
+        try {
+            const value = await AsyncStorage.getItem(STORAGE_KEY);
+            if (isLanguage(value) && value !== i18n.language) await i18n.changeLanguage(value);
+        } catch {}
+    })();
+    return storedLanguageLoad;
 }
 
 type Listener = (lang: Language) => void;
