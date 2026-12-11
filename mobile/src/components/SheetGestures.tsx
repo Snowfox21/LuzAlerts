@@ -161,7 +161,7 @@ type WebOverlay = { close: () => void; escape: boolean };
 
 const webOverlays = (() => {
     const stack: WebOverlay[] = [];
-    let guarded = false;        // nuestra entrada está arriba del historial
+    let guard: string | null = null; // id de nuestra entrada, si está arriba del historial
     let ignoreNextPop = false;  // el próximo popstate es nuestro history.back()
     let listening = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -173,17 +173,25 @@ const webOverlays = (() => {
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => {
             timer = null;
-            if (stack.length > 0 && !guarded) {
-                // Se copia el estado actual: expo-router guarda ahí su id y así
-                // no toma la entrada nueva por otra pantalla.
-                window.history.pushState({ ...(window.history.state ?? {}), luzSheet: true }, '');
-                guarded = true;
-            } else if (stack.length === 0 && guarded) {
-                guarded = false;
+            if (stack.length > 0 && !guard) {
+                const current = window.history.state?.luzSheet;
+                if (typeof current === 'string') {
+                    // Ya hay una entrada nuestra arriba: quedó de cuando se abrió
+                    // otra pantalla con la hoja abierta y se volvió. Se reusa.
+                    guard = current;
+                } else {
+                    // Se copia el estado actual: expo-router guarda ahí su id y
+                    // así no toma la entrada nueva por otra pantalla.
+                    guard = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+                    window.history.pushState({ ...(window.history.state ?? {}), luzSheet: guard }, '');
+                }
+            } else if (stack.length === 0 && guard) {
+                const ours = window.history.state?.luzSheet === guard;
+                guard = null;
                 // Si la hoja se cerró con una navegación (una opción abre otra
                 // pantalla), nuestra entrada ya no está arriba y un back() la
                 // desharía.
-                if (window.history.state?.luzSheet) {
+                if (ours) {
                     ignoreNextPop = true;
                     window.history.back();
                 }
@@ -196,8 +204,10 @@ const webOverlays = (() => {
             ignoreNextPop = false;
             return;
         }
-        if (!guarded || window.history.state?.luzSheet) return;
-        guarded = false;
+        // Solo cuenta salir de nuestra entrada. Si debajo quedó otra entrada
+        // nuestra vieja, reconcile la reusa en vez de agregar otra.
+        if (!guard || window.history.state?.luzSheet === guard) return;
+        guard = null;
         stack[stack.length - 1]?.close();
         // Si la hoja sigue abierta después del render, se repone la entrada.
         reconcile(150);
