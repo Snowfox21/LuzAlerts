@@ -38,7 +38,7 @@ services:
       REPORT_THRESHOLD: 3
       # Срок жизни пользовательской метки. Просроченные не отдаются в
       # GET /reports/ и закрываются фоновой задачей в контейнере scraper.
-      REPORT_AUTO_RESOLVE_HOURS: ${REPORT_AUTO_RESOLVE_HOURS:-96}
+      REPORT_AUTO_RESOLVE_HOURS: ${REPORT_AUTO_RESOLVE_HOURS:-12}
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
       # Web Push для PWA (app.luzalerts.lat). Ключи лежат в .env на VPS,
       # публичный отдается клиенту через GET /config/vapid-public-key.
@@ -92,7 +92,7 @@ services:
       POLL_INTERVAL_MINUTES: 240
       # Должен совпадать со значением у backend: тот же срок используется
       # на чтении, эта задача только материализует его в БД.
-      REPORT_AUTO_RESOLVE_HOURS: ${REPORT_AUTO_RESOLVE_HOURS:-96}
+      REPORT_AUTO_RESOLVE_HOURS: ${REPORT_AUTO_RESOLVE_HOURS:-12}
       PYTHONUNBUFFERED: "1"
       # Primary ANDE egress. patchright passes the Radware JS challenge from the
       # plain datacenter IP, so this is normally empty (direct) — no tunnel
