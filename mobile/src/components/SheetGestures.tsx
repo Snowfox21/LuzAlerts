@@ -33,7 +33,11 @@ export function useSheetDrag({ onDismiss, canDismiss, axis = 'down', resetKey }:
     const latest = useRef({ onDismiss, canDismiss, axis });
     latest.current = { onDismiss, canDismiss, axis };
 
+    // Cada resetKey es otra hoja (u otra tarjeta): un cierre animado que quedó
+    // a medias de la anterior no debe cerrar la nueva.
+    const generation = useRef(0);
     useEffect(() => {
+        generation.current += 1;
         offset.setValue(0);
     }, [resetKey, offset]);
 
@@ -69,11 +73,14 @@ export function useSheetDrag({ onDismiss, canDismiss, axis = 'down', resetKey }:
                 latest.current.onDismiss();
                 return;
             }
+            const started = generation.current;
             Animated.timing(offset, {
                 toValue: Math.max(size.current, 400),
                 duration: 160,
                 useNativeDriver: Platform.OS !== 'web',
-            }).start(() => latest.current.onDismiss());
+            }).start(({ finished }) => {
+                if (finished && generation.current === started) latest.current.onDismiss();
+            });
         },
         onPanResponderTerminate: () => springBack(),
     })).current;
