@@ -29,6 +29,7 @@ import { reverseGeocode } from '../../src/utils/reverseGeocode';
 import { isWithinParaguay } from '../../src/utils/homeZone';
 import { contentColumn, DS, IconButton, PrimaryButton, ScreenHeader, SectionCard, sharedStyles } from '../../src/components/DesignSystem';
 import { ShareBlock } from '../../src/share/ShareBlock';
+import { t, useTranslation } from '../../src/i18n';
 
 interface Report {
     id: number;
@@ -62,6 +63,7 @@ const EXPIRING_AFTER_MINUTES = 48 * 60;
 const CONFIRMATION_THRESHOLD = 3;
 
 export default function ReportsScreen() {
+    const { t } = useTranslation();
     const router = useRouter();
     const { bottom: bottomInset } = useSafeAreaInsets();
     const [reports, setReports] = useState<Report[]>([]);
@@ -151,7 +153,7 @@ export default function ReportsScreen() {
         try {
             const { status } = await Location.requestForegroundPermissionsAsync();
             if (status !== 'granted') {
-                Alert.alert('Permiso denegado', 'Necesitamos tu ubicación para registrar el reporte.');
+                Alert.alert(t('reports.permDeniedTitle'), t('reports.permDeniedBody'));
                 return;
             }
 
@@ -160,7 +162,7 @@ export default function ReportsScreen() {
                 new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 7000)),
             ]).catch(() => Location.getLastKnownPositionAsync());
             if (!location) {
-                Alert.alert('Ubicación no disponible', 'Asegurate de que el GPS esté encendido.');
+                Alert.alert(t('report.gpsOffTitle'), t('reports.gpsOffBody'));
                 return;
             }
 
@@ -172,7 +174,7 @@ export default function ReportsScreen() {
             if (!isWithinParaguay(latitude, longitude) || !isParaguayGeocode(geocoded[0])) {
                 setCoords(null);
                 setAddress({ department: '', city: '', barrio: '', street: '', house: '' });
-                Alert.alert('Fuera de cobertura', buildOutsideCoverageMessage(geocoded[0]?.city ?? geocoded[0]?.subregion));
+                Alert.alert(t('reports.outsideTitle'), buildOutsideCoverageMessage(geocoded[0]?.city ?? geocoded[0]?.subregion));
                 return;
             }
 
@@ -187,10 +189,10 @@ export default function ReportsScreen() {
                     house: loc.streetNumber || '',
                 });
             } else {
-                Alert.alert('Ubicación guardada', 'No pudimos obtener la dirección exacta, pero podés cargarla manualmente.');
+                Alert.alert(t('reports.locationSavedTitle'), t('reports.noExactAddressSaved'));
             }
         } catch {
-            Alert.alert('Error', 'No se pudo obtener la dirección exacta, pero podés cargarla manualmente.');
+            Alert.alert(t('common.error'), t('reports.noExactAddress'));
         } finally {
             setAutofilling(false);
         }
@@ -241,23 +243,23 @@ export default function ReportsScreen() {
         // протухают (человек уехал, свет дали), и восстановленный через сутки
         // черновик отправил бы метку не туда.
         Alert.alert(
-            '¿Descartar el reporte?',
-            'Vas a perder los datos que cargaste. Si querés, seguí completando y confirmá el reporte.',
+            t('reports.discardTitle'),
+            t('reports.discardBody'),
             [
-                { text: 'Seguir editando', style: 'cancel' },
-                { text: 'Descartar', style: 'destructive', onPress: closeModal },
+                { text: t('reports.keepEditing'), style: 'cancel' },
+                { text: t('reports.discard'), style: 'destructive', onPress: closeModal },
             ],
         );
     }, [address, comment, coords, closeModal]);
 
     const handleSubmit = async () => {
         if (!address.city && !address.street && !coords) {
-            Alert.alert('Datos incompletos', 'Usá tu ubicación o ingresá ciudad y calle manualmente.');
+            Alert.alert(t('reports.incompleteTitle'), t('reports.incompleteBody'));
             return;
         }
 
         if (coords && !isWithinParaguay(coords.lat, coords.lon)) {
-            Alert.alert('Fuera de cobertura', buildOutsideCoverageMessage(address.city));
+            Alert.alert(t('reports.outsideTitle'), buildOutsideCoverageMessage(address.city));
             return;
         }
 
@@ -317,11 +319,11 @@ export default function ReportsScreen() {
                 <View style={styles.successIcon}>
                     <CheckCircle2 size={56} color={DS.greenLight} />
                 </View>
-                <Text style={styles.successTitle}>Reporte enviado</Text>
+                <Text style={styles.successTitle}>{t('reports.sentTitle')}</Text>
                 <Text style={styles.successBody}>
                     {shareUrl
-                        ? 'Hace falta que 3 vecinos lo reporten para confirmar el corte. Avisales ahora — es lo que más ayuda.'
-                        : 'Si más vecinos reportan, te avisamos cuando se confirme.'}
+                        ? t('reports.sentShare')
+                        : t('reports.sentNoShare')}
                 </Text>
 
                 {/* Момент сразу после репорта — единственный, когда соседи
@@ -340,10 +342,10 @@ export default function ReportsScreen() {
 
                 {shareUrl ? (
                     <TouchableOpacity onPress={dismissSuccess} activeOpacity={0.7} style={styles.successSkip}>
-                        <Text style={styles.successSkipText}>Ahora no</Text>
+                        <Text style={styles.successSkipText}>{t('common.notNow')}</Text>
                     </TouchableOpacity>
                 ) : (
-                    <PrimaryButton label="Listo" style={styles.successButton} onPress={dismissSuccess} />
+                    <PrimaryButton label={t('common.done')} style={styles.successButton} onPress={dismissSuccess} />
                 )}
             </ScrollView>
         );
@@ -351,12 +353,10 @@ export default function ReportsScreen() {
 
     return (
         <View style={sharedStyles.screen}>
-            <ScreenHeader title="Reportes vecinales" />
+            <ScreenHeader title={t('reports.title')} />
             <View style={styles.banner}>
                 <Info size={15} color={DS.violetLight} />
-                <Text style={styles.bannerText}>
-                    Cuando 3 vecinos de la misma ciudad reportan un corte, se confirma para todos. En Asunción cuentan tu barrio y los de al lado.
-                </Text>
+                <Text style={styles.bannerText}>{t('reports.ruleBanner')}</Text>
             </View>
 
             <ScrollView
@@ -367,7 +367,7 @@ export default function ReportsScreen() {
                 {loadingReports ? (
                     <ActivityIndicator color={DS.amber} style={styles.loader} />
                 ) : reports.length === 0 ? (
-                    <Text style={styles.emptyText}>Todavía no hay reportes vecinales.</Text>
+                    <Text style={styles.emptyText}>{t('reports.empty')}</Text>
                 ) : (
                     reports.map(report => (
                         <ReportCard
@@ -391,7 +391,7 @@ export default function ReportsScreen() {
             <View style={styles.fabRow}>
                 <TouchableOpacity style={styles.fab} activeOpacity={0.85} onPress={handleOpenModal}>
                 <AlertTriangle size={20} color={DS.ink} strokeWidth={2.5} />
-                <Text style={styles.fabText}>Reportar corte</Text>
+                <Text style={styles.fabText}>{t('reports.fab')}</Text>
                 </TouchableOpacity>
             </View>
 
@@ -406,7 +406,7 @@ export default function ReportsScreen() {
                     ]}>
                         <View style={styles.handle} />
                         <View style={styles.sheetHeader}>
-                            <Text style={styles.sheetTitle}>¿No hay luz en tu zona?</Text>
+                            <Text style={styles.sheetTitle}>{t('reports.sheetTitle')}</Text>
                             <IconButton onPress={closeModal}>
                                 <X size={22} color={DS.textMuted} />
                             </IconButton>
@@ -431,30 +431,30 @@ export default function ReportsScreen() {
                                 chico, Comentario enfocado), el desplazamiento escondía solo
                                 la etiqueta "Ciudad" y el primer campo parecía no tener nombre. */}
                             <Text style={styles.sheetBody}>
-                                Usamos tu ubicación actual o una dirección manual dentro de Paraguay para registrar el reporte.
+                                {t('reports.sheetBody')}
                             </Text>
 
                             <TouchableOpacity style={styles.locationCard} activeOpacity={0.8} onPress={handleAutofill} disabled={autofilling}>
                                 <MapPin size={20} color={DS.amber} />
                                 <View style={styles.locationText}>
-                                    <Text style={styles.locationTitle}>Tu ubicación</Text>
+                                    <Text style={styles.locationTitle}>{t('reports.yourLocation')}</Text>
                                     <Text style={styles.locationSub}>
-                                        {coords ? `${address.street || address.barrio || 'Ubicación detectada'}, ${address.city || 'Paraguay'}` : 'Completar por ubicación'}
+                                        {coords ? `${address.street || address.barrio || t('reports.locationDetected')}, ${address.city || 'Paraguay'}` : t('reports.fillByLocation')}
                                     </Text>
-                                    {coords ? <Text style={styles.locationAccuracy}>Coordenadas listas</Text> : null}
+                                    {coords ? <Text style={styles.locationAccuracy}>{t('reports.coordsReady')}</Text> : null}
                                 </View>
                                 {autofilling ? <ActivityIndicator size="small" color={DS.amber} /> : <RefreshCw size={18} color={DS.textMuted} />}
                             </TouchableOpacity>
 
-                            <FormInput label="Ciudad" value={address.city} placeholder="Ej: Asunción" onChangeText={city => setAddress(prev => ({ ...prev, city }))} />
-                            <FormInput label="Barrio" value={address.barrio} placeholder="Ej: Villa Morra" onChangeText={barrio => setAddress(prev => ({ ...prev, barrio }))} />
-                            <FormInput label="Calle principal" value={address.street} placeholder="Ej: Mcal. López" onChangeText={street => setAddress(prev => ({ ...prev, street }))} />
-                            <FormInput label="Comentario" value={comment} placeholder="Ej: transformador con ruido" onChangeText={setComment} multiline />
+                            <FormInput label={t('reports.city')} value={address.city} placeholder={t('reports.cityPh')} onChangeText={city => setAddress(prev => ({ ...prev, city }))} />
+                            <FormInput label={t('reports.barrio')} value={address.barrio} placeholder={t('reports.barrioPh')} onChangeText={barrio => setAddress(prev => ({ ...prev, barrio }))} />
+                            <FormInput label={t('reports.street')} value={address.street} placeholder={t('reports.streetPh')} onChangeText={street => setAddress(prev => ({ ...prev, street }))} />
+                            <FormInput label={t('report.comment')} value={comment} placeholder={t('reports.commentPh')} onChangeText={setComment} multiline />
                         </ScrollView>
                         </View>
 
                         <PrimaryButton onPress={handleSubmit} disabled={submitting} style={styles.submit}>
-                            {submitting ? <ActivityIndicator color={DS.ink} /> : <Text style={styles.submitText}>Confirmar reporte</Text>}
+                            {submitting ? <ActivityIndicator color={DS.ink} /> : <Text style={styles.submitText}>{t('reports.confirm')}</Text>}
                         </PrimaryButton>
                     </View>
                 </View>
@@ -477,7 +477,8 @@ function ReportCard({
     onResolve: () => void;
 }) {
     const color = avatarColors[report.id % avatarColors.length];
-    const relative = relativeTime(report.created_at, { justNow: 'Hace instantes' });
+    const { t } = useTranslation();
+    const relative = relativeTime(report.created_at, { justNow: t('reports.momentsAgo') });
     const address = formatAddress(report);
     const complete = report.confirmed;
     const closed = report.resolved;
@@ -501,18 +502,18 @@ function ReportCard({
                         <Text style={styles.avatarText}>V</Text>
                     </View>
                     <View style={styles.reportIdentity}>
-                        <Text style={styles.reportName}>Vecino #{formatVecinoId(report.id)}</Text>
+                        <Text style={styles.reportName}>{t('outage.neighborNo', { id: formatVecinoId(report.id) })}</Text>
                         <Text style={styles.reportTime}>{relative}</Text>
                     </View>
-                    {mine ? <Text style={styles.mineTag}>Tu reporte</Text> : null}
-                    {expiring ? <Text style={styles.expiring}>Expira pronto</Text> : null}
+                    {mine ? <Text style={styles.mineTag}>{t('reports.mine')}</Text> : null}
+                    {expiring ? <Text style={styles.expiring}>{t('reports.expiringSoon')}</Text> : null}
                 </View>
                 <Text style={styles.reportAddress}>{address}</Text>
                 <View style={[styles.confirmChip, { backgroundColor: chipBg }]}>
                     <Text style={[styles.confirmText, { color: chipColor }]}>
                         {closed
-                            ? report.resolved_reason === 'auto' ? 'Expirado' : 'Cerrado'
-                            : complete ? 'Confirmado' : `${confirmations} / ${CONFIRMATION_THRESHOLD} confirmaciones`}
+                            ? report.resolved_reason === 'auto' ? t('reports.expired') : t('reports.closed')
+                            : complete ? t('reports.confirmed') : t('reports.confirmations', { count: confirmations, threshold: CONFIRMATION_THRESHOLD })}
                     </Text>
                 </View>
                 <View style={styles.progress}>
@@ -527,7 +528,7 @@ function ReportCard({
                     >
                         {resolving
                             ? <ActivityIndicator size="small" color={DS.greenLight} />
-                            : <Text style={styles.resolveCardButtonText}>Ya volvió la luz</Text>}
+                            : <Text style={styles.resolveCardButtonText}>{t('report.powerBack')}</Text>}
                     </TouchableOpacity>
                 ) : null}
             </SectionCard>
@@ -541,7 +542,7 @@ function formatAddress(report: Report): string {
         report.house,
         report.barrio,
         report.city,
-    ].filter(Boolean).join(', ') || 'Ubicacion no especificada';
+    ].filter(Boolean).join(', ') || t('reports.locationUnknown');
 }
 
 const avatarColors = [DS.violet, DS.blue, DS.green, DS.red];
@@ -565,10 +566,10 @@ function buildOutsideCoverageMessage(city?: string | null): string {
     const cityName = city?.trim();
 
     if (cityName) {
-        return `LuzAlerts por ahora solo registra cortes dentro de Paraguay. ${cityName} queda fuera de cobertura, así que no podemos tomar ese reporte todavía.`;
+        return t('reports.outsideCity', { city: cityName });
     }
 
-    return 'LuzAlerts por ahora solo registra cortes dentro de Paraguay. La ubicación que enviaste queda fuera de cobertura, así que no podemos tomar ese reporte todavía.';
+    return t('reports.outsideGeneric');
 }
 
 function getReportSubmitError(error: unknown, city?: string | null): { title: string; message: string } {
@@ -578,36 +579,36 @@ function getReportSubmitError(error: unknown, city?: string | null): { title: st
 
         if (status === 400 && detail?.includes('No se pudo determinar la ubicación')) {
             return {
-                title: 'Dirección fuera de cobertura',
-                message: `${buildOutsideCoverageMessage(city)} Revisá ciudad y calle, o usá tu ubicación actual.`,
+                title: t('reports.addressOutsideTitle'),
+                message: buildOutsideCoverageMessage(city) + t('reports.addressOutsideHint'),
             };
         }
 
         if (status === 429) {
             return {
-                title: 'Demasiados intentos',
-                message: 'Ya recibimos varios intentos desde este dispositivo. Probá de nuevo en un rato.',
+                title: t('reports.tooManyTitle'),
+                message: t('reports.tooManyBody'),
             };
         }
 
         if (!error.response) {
             return {
-                title: 'Sin conexión',
-                message: 'No pudimos comunicarnos con el servidor. Revisá tu conexión e intentá de nuevo.',
+                title: t('common.offline'),
+                message: t('common.serverUnreachable'),
             };
         }
 
         if (detail) {
             return {
-                title: 'No pudimos enviar el reporte',
+                title: t('reports.sendFailedTitle'),
                 message: detail,
             };
         }
     }
 
     return {
-        title: 'Error',
-        message: 'Hubo un problema al enviar el reporte. Intentá de nuevo en unos segundos.',
+        title: t('common.error'),
+        message: t('reports.sendFailedBody'),
     };
 }
 

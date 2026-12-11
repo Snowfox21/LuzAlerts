@@ -34,6 +34,7 @@ import { distanceMeters } from '../../src/utils/geo';
 import { useLiveLocation } from '../../src/map/useLiveLocation';
 import { UserLocationMarker } from '../../src/map/UserLocationMarker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { t, useTranslation } from '../../src/i18n';
 
 // Globo «Una avería cerca tuyo» (docs/design/averia.md, 8): una sola vez.
 const HAZARD_TIP_KEY = '@luzalerts_hazard_tip_seen';
@@ -83,6 +84,7 @@ const ASUNCION: Region = {
 };
 
 export default function MapScreen() {
+    const { t } = useTranslation();
     const { top } = useSafeAreaInsets();
     const [outages, setOutages] = useState<Outage[]>([]);
     // спиннер только на самую первую загрузку, фоновые обновления карту не размонтируют
@@ -220,8 +222,8 @@ export default function MapScreen() {
                         id: r.id + 1000000,
                         source: OutageSource.CROWDSOURCE,
                         status: OutageStatus.ACTIVE,
-                        title: r.comment || 'Corte reportado por usuario',
-                        barrio: r.barrio || r.city || r.street || 'Zona reportada',
+                        title: r.comment || t('map.userReportedOutage'),
+                        barrio: r.barrio || r.city || r.street || t('map.reportedZone'),
                         created_at: r.created_at,
                         latitude: r.latitude,
                         longitude: r.longitude,
@@ -525,7 +527,7 @@ export default function MapScreen() {
             setCenteredOnMe(false);
             saveRegion(home);
             mapRef.current?.animateToRegion(home, 650);
-            Alert.alert('Estás fuera de Paraguay', 'LuzAlerts muestra cortes solo en Paraguay, así que te llevamos a tu zona. Podés cambiarla en Ajustes.');
+            Alert.alert(t('map.outsideParaguayTitle'), t('map.outsideParaguayBody'));
             return;
         }
         moveToMe(pos.coords.latitude, pos.coords.longitude);
@@ -753,8 +755,8 @@ export default function MapScreen() {
                         </Text>
                         <Text style={styles.zoneBannerText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
                             {powerZones.length > 0 && zones.length > 0
-                                ? `Ya volvió la luz en ${powerPlaces(powerZones)}, según medios.`
-                                : 'Según medios. Tocá un círculo para ver más.'}
+                                ? t('storm.powerBackMedia', { places: powerPlaces(powerZones) })
+                                : t('storm.tapCircle')}
                         </Text>
                     </View>
                     <ChevronRight size={16} color="#FECACA" />
@@ -764,11 +766,11 @@ export default function MapScreen() {
             <View style={[styles.legend, { bottom: tabBarHeight + 20 }]}>
                 <View style={styles.legendItem}>
                     <LegendIcon color={DS.redLight} />
-                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Activo</Text>
+                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.active')}</Text>
                 </View>
                 <View style={styles.legendItem}>
                     <LegendIcon color={DS.amber} />
-                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Programado</Text>
+                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.planned')}</Text>
                 </View>
                 {/* «Resuelto» es además el filtro de los resueltos */}
                 <TouchableOpacity
@@ -777,36 +779,36 @@ export default function MapScreen() {
                     style={[styles.legendItem, styles.legendToggle, showResolved && styles.legendToggleOn]}
                     accessibilityRole="switch"
                     accessibilityState={{ checked: showResolved }}
-                    accessibilityLabel="Mostrar cortes resueltos"
+                    accessibilityLabel={t('legend.showResolved')}
                     hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 >
                     <LegendIcon color={DS.greenLight} off={!showResolved} />
-                    <Text style={[styles.legendText, !showResolved && styles.legendTextOff]} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Resuelto</Text>
+                    <Text style={[styles.legendText, !showResolved && styles.legendTextOff]} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.resolved')}</Text>
                     {showResolved ? <Eye size={12} color={DS.greenLight} /> : <EyeOff size={12} color={DS.textMuted} />}
                 </TouchableOpacity>
                 <View style={styles.legendItem}>
                     <LegendIcon color={DS.violetLight} />
-                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Vecinal</Text>
+                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.neighbor')}</Text>
                 </View>
                 <View style={styles.legendItem}>
                     <LegendIcon color={HAZARD_COLOR} hazard />
-                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Avería</Text>
+                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.hazard')}</Text>
                 </View>
                 {zones.length > 0 && (
                     <View style={styles.legendItem}>
                         <View style={styles.legendZone} />
-                        <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Zona afectada</Text>
+                        <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.affectedZone')}</Text>
                     </View>
                 )}
                 {(storm || hayLuz.length > 0) && (
                     <>
                         <View style={styles.legendItem}>
                             <View style={[styles.legendZone, styles.legendPowerZone]} />
-                            <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Volvió la luz</Text>
+                            <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.powerBack')}</Text>
                         </View>
                         <View style={styles.legendItem}>
                             <PowerMarkerIcon size={13} iconSize={8} />
-                            <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>Hay luz (vecino)</Text>
+                            <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.hayLuzNeighbor')}</Text>
                         </View>
                     </>
                 )}
@@ -827,10 +829,10 @@ export default function MapScreen() {
                         style={[styles.reportButton, styles.powerButton]}
                         onPress={() => setMarkOpen(true)}
                         activeOpacity={0.85}
-                        accessibilityLabel="Marcar que acá hay luz"
+                        accessibilityLabel={t('map.markPowerHere')}
                     >
                         <Zap size={20} color={DS.ink} fill={DS.ink} />
-                        <Text style={styles.reportButtonText}>Hay luz</Text>
+                        <Text style={styles.reportButtonText}>{t('map.powerOn')}</Text>
                     </TouchableOpacity>
                 )}
                 <TouchableOpacity
@@ -839,7 +841,7 @@ export default function MapScreen() {
                     activeOpacity={0.85}
                 >
                     <AlertTriangle size={20} color={DS.ink} strokeWidth={2.5} />
-                    <Text style={styles.reportButtonText}>Sin luz</Text>
+                    <Text style={styles.reportButtonText}>{t('map.noPower')}</Text>
                 </TouchableOpacity>
             </View>
 
@@ -904,8 +906,8 @@ export default function MapScreen() {
 
             {hazardTip && !newsOpen && !selectedHazard && !selectedOutage && (
                 <View style={[styles.tip, { top: zoneBannerTop + (allZones.length > 0 ? 64 : 0) }]}>
-                    <Text style={styles.tipTitle}>Una avería cerca tuyo</Text>
-                    <Text style={styles.tipText}>La mandó un vecino con foto y la revisamos. Tocala para verla. No te acerques.</Text>
+                    <Text style={styles.tipTitle}>{t('map.hazardNearTitle')}</Text>
+                    <Text style={styles.tipText}>{t('map.hazardNearBody')}</Text>
                     <View style={styles.tipActions}>
                         <Text style={styles.tipLink} onPress={() => {
                             const h = hazardTip;
@@ -913,8 +915,8 @@ export default function MapScreen() {
                             AsyncStorage.setItem(HAZARD_TIP_KEY, '1').catch(() => {});
                             setSelectedHazard(h);
                             mapRef.current?.animateToRegion({ latitude: h.latitude, longitude: h.longitude, latitudeDelta: 0.02, longitudeDelta: 0.02 }, 500);
-                        }}>Ver</Text>
-                        <Text style={styles.tipLink} onPress={() => { setHazardTip(null); AsyncStorage.setItem(HAZARD_TIP_KEY, '1').catch(() => {}); }}>Entendido</Text>
+                        }}>{t('common.view')}</Text>
+                        <Text style={styles.tipLink} onPress={() => { setHazardTip(null); AsyncStorage.setItem(HAZARD_TIP_KEY, '1').catch(() => {}); }}>{t('common.gotIt')}</Text>
                     </View>
                 </View>
             )}
@@ -983,9 +985,9 @@ export default function MapScreen() {
                                 ? () => router.push(`/report/${selectedOutage.id - 1000000}`)
                                 : () => router.push(`/outage/${selectedOutage.id}`)}
                         >
-                            <Text style={styles.sheetActionText}>Ver detalles</Text>
+                            <Text style={styles.sheetActionText}>{t('common.viewDetails')}</Text>
                         </TouchableOpacity>
-                        <WhatsAppButton compact label="Compartir" onPress={() => shareOutage(selectedOutage)} />
+                        <WhatsAppButton compact label={t('common.share')} onPress={() => shareOutage(selectedOutage)} />
                     </View>
                 </View>
             )}
@@ -997,17 +999,17 @@ export default function MapScreen() {
 function powerPlaces(zones: Hazard[]): string {
     const n = zones.length;
     const barrios = zones.every(z => !!z.barrio);
-    return `${n} ${barrios ? (n === 1 ? 'barrio' : 'barrios') : (n === 1 ? 'zona' : 'zonas')}`;
+    return barrios ? t('storm.placeBarrio', { count: n }) : t('storm.placeZone', { count: n });
 }
 function powerBannerTitle(zones: Hazard[]): string {
-    return `Temporal: volvió la luz en ${powerPlaces(zones)}`;
+    return t('storm.powerBackIn', { places: powerPlaces(zones) });
 }
 
 // «Temporal: problemas en 2 zonas»: la palabra sale del título de la nota.
 function zoneBannerTitle(zones: Hazard[]): string {
     const text = zones.map(z => z.comment ?? '').join(' ').toLowerCase();
-    const event = /tormenta/.test(text) ? 'Tormenta' : /vendaval/.test(text) ? 'Vendaval' : /temporal/.test(text) ? 'Temporal' : 'Atención';
-    return `${event}: problemas en ${zones.length === 1 ? '1 zona' : `${zones.length} zonas`}`;
+    const event = /tormenta/.test(text) ? t('storm.event.storm') : /vendaval/.test(text) ? t('storm.event.windstorm') : /temporal/.test(text) ? t('storm.event.temporal') : t('map.attention');
+    return t('storm.problemsIn', { event, places: t('storm.placeZone', { count: zones.length }) });
 }
 
 const styles = StyleSheet.create({

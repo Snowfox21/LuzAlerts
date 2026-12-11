@@ -11,6 +11,7 @@ import {
     openUnknownSourcesSettings,
 } from './installApk';
 import { skipVersion } from './checkForUpdate';
+import { useTranslation } from '../i18n';
 
 /**
  * Диалог обновления вне Google Play.
@@ -26,6 +27,8 @@ export function UpdateSheet({
     onDismiss: () => void;
 }) {
     const [progress, setProgress] = useState<number | null>(null);
+
+    const { t } = useTranslation();
 
     if (!manifest) return null;
 
@@ -43,8 +46,8 @@ export function UpdateSheet({
             const copy = installErrorCopy(kind);
             if (kind === 'permission') {
                 Alert.alert(copy.title, copy.message, [
-                    { text: 'Ahora no', style: 'cancel' },
-                    { text: 'Abrir ajustes', onPress: () => { openUnknownSourcesSettings(); } },
+                    { text: t('common.notNow'), style: 'cancel' },
+                    { text: t('update.openSettings'), onPress: () => { openUnknownSourcesSettings(); } },
                 ]);
             } else {
                 Alert.alert(copy.title, copy.message);
@@ -75,7 +78,7 @@ export function UpdateSheet({
                         <Download size={28} color={DS.amber} />
                     </View>
 
-                    <Text style={styles.title}>Nueva versión disponible</Text>
+                    <Text style={styles.title}>{t('update.title')}</Text>
                     <Text style={styles.version}>
                         LuzAlerts {manifest.versionName}
                         {sizeMb ? ` · ${sizeMb} MB` : ''}
@@ -91,7 +94,7 @@ export function UpdateSheet({
                                 <View style={[styles.progressFill, { width: `${Math.round((progress ?? 0) * 100)}%` }]} />
                             </View>
                             <Text style={styles.progressText}>
-                                Descargando… {Math.round((progress ?? 0) * 100)}%
+                                {t('update.downloading', { percent: Math.round((progress ?? 0) * 100) })}
                             </Text>
                         </View>
                     ) : null}
@@ -99,12 +102,12 @@ export function UpdateSheet({
                     <PrimaryButton onPress={handleInstall} disabled={downloading} style={styles.cta}>
                         {downloading
                             ? <ActivityIndicator color={DS.ink} />
-                            : <Text style={styles.ctaText}>Actualizar ahora</Text>}
+                            : <Text style={styles.ctaText}>{t('update.now')}</Text>}
                     </PrimaryButton>
 
                     {!manifest.mandatory && !downloading ? (
                         <TouchableOpacity onPress={handleLater} activeOpacity={0.7} style={styles.later}>
-                            <Text style={styles.laterText}>Después</Text>
+                            <Text style={styles.laterText}>{t('update.later')}</Text>
                         </TouchableOpacity>
                     ) : null}
                 </View>

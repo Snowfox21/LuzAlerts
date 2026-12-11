@@ -5,6 +5,7 @@ import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter }
 import apiClient from '../../src/api/client';
 import { DS, PrimaryButton, sharedStyles } from '../../src/components/DesignSystem';
 import { getOrCreateDeviceId } from '../../src/utils/device';
+import { useTranslation } from '../../src/i18n';
 
 /**
  * Переходник со ссылки из WhatsApp на экран метки.
@@ -23,6 +24,8 @@ export default function ReportByCodeScreen() {
     const router = useRouter();
     const navigation = useNavigation();
     const [failed, setFailed] = useState(false);
+
+    const { t } = useTranslation();
 
     // Тот же случай, что и на экране метки: при холодном старте по ссылке
     // этот переходник — единственный экран в стеке, и аппаратная "назад"
@@ -63,13 +66,13 @@ export default function ReportByCodeScreen() {
     if (failed) {
         return (
             <View style={[sharedStyles.center, styles.padded]}>
-                <Stack.Screen options={{ title: 'Reporte' }} />
-                <Text style={styles.title}>No encontramos este reporte</Text>
+                <Stack.Screen options={{ title: t('report.screenTitle') }} />
+                <Text style={styles.title}>{t('report.notFoundTitle')}</Text>
                 <Text style={styles.body}>
-                    Puede que ya se haya cerrado porque volvió la luz.
+                    {t('report.notFoundBody')}
                 </Text>
                 <PrimaryButton
-                    label="Ver el mapa"
+                    label={t('report.seeMap')}
                     style={styles.button}
                     onPress={() => router.replace('/(tabs)')}
                 />
@@ -79,7 +82,7 @@ export default function ReportByCodeScreen() {
 
     return (
         <View style={sharedStyles.center}>
-            <Stack.Screen options={{ title: 'Reporte' }} />
+            <Stack.Screen options={{ title: t('report.screenTitle') }} />
             <ActivityIndicator size="large" color={DS.amber} />
         </View>
     );

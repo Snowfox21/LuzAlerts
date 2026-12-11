@@ -10,17 +10,18 @@ import apiClient from '../src/api/client';
 import { DS } from '../src/components/DesignSystem';
 import { getOrCreateDeviceId } from '../src/utils/device';
 import { getInstalledVersionName } from '../src/update/manifest';
+import { t, useTranslation } from '../src/i18n';
 
 /**
  * «Reportar un problema» (docs/design/soporte.md): texto libre, anónimo; el
  * servidor lo manda por correo. El correo del usuario es opcional.
  */
 type Kind = 'falla' | 'datos' | 'idea' | 'otro';
-const KINDS: { key: Kind; label: string }[] = [
-    { key: 'falla', label: 'Algo no funciona' },
-    { key: 'datos', label: 'Datos que no coinciden' },
-    { key: 'idea', label: 'Una idea' },
-    { key: 'otro', label: 'Otro' },
+const KINDS: { key: Kind; label: () => string }[] = [
+    { key: 'falla', label: () => t('support.kindBug') },
+    { key: 'datos', label: () => t('support.kindData') },
+    { key: 'idea', label: () => t('support.kindIdea') },
+    { key: 'otro', label: () => t('support.kindOther') },
 ];
 const MIN = 10;
 const MAX = 2000;
@@ -38,6 +39,7 @@ function techInfo() {
 }
 
 export default function SupportScreen() {
+    const { t } = useTranslation();
     const router = useRouter();
     const { top, bottom } = useSafeAreaInsets();
     const [kind, setKind] = useState<Kind>('falla');
@@ -71,7 +73,7 @@ export default function SupportScreen() {
             const res = (e as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
             setError(res?.status === 429 && typeof res.data?.detail === 'string'
                 ? res.data.detail
-                : 'No pudimos mandarlo. Probá de nuevo en un rato.');
+                : t('support.sendFailed'));
         } finally {
             setSending(false);
         }
@@ -82,10 +84,10 @@ export default function SupportScreen() {
             <View style={[styles.screen, styles.sent, { paddingTop: top + 80, paddingBottom: bottom + 24 }]}>
                 <Stack.Screen options={{ headerShown: false }} />
                 <View style={styles.sentIcon}><Check size={46} color={DS.greenLight} /></View>
-                <Text style={styles.sentTitle}>¡Gracias!</Text>
-                <Text style={styles.sentText}>Recibimos tu mensaje. Si dejaste tu correo, te respondemos ahí.</Text>
+                <Text style={styles.sentTitle}>{t('support.thanks')}</Text>
+                <Text style={styles.sentText}>{t('support.received')}</Text>
                 <View style={{ flex: 1 }} />
-                <TouchableOpacity style={styles.primary} onPress={back}><Text style={styles.primaryText}>Listo</Text></TouchableOpacity>
+                <TouchableOpacity style={styles.primary} onPress={back}><Text style={styles.primaryText}>{t('common.done')}</Text></TouchableOpacity>
             </View>
         );
     }
@@ -94,61 +96,61 @@ export default function SupportScreen() {
         <KeyboardAvoidingView style={[styles.screen, { paddingTop: top }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <Stack.Screen options={{ headerShown: false }} />
             <View style={styles.header}>
-                <TouchableOpacity onPress={back} style={styles.headerBtn} accessibilityLabel="Atrás"><ArrowLeft size={22} color={DS.text} /></TouchableOpacity>
-                <Text style={styles.headerTitle}>Reportar un problema</Text>
+                <TouchableOpacity onPress={back} style={styles.headerBtn} accessibilityLabel={t('common.back')}><ArrowLeft size={22} color={DS.text} /></TouchableOpacity>
+                <Text style={styles.headerTitle}>{t('settings.reportProblem')}</Text>
             </View>
             <ScrollView contentContainerStyle={[styles.body, { paddingBottom: bottom + 16 }]} keyboardShouldPersistTaps="handled">
-                <Text style={styles.lead}>Contanos qué pasó o qué te gustaría que tenga la app. Lo leemos todo.</Text>
+                <Text style={styles.lead}>{t('support.lead')}</Text>
                 <View style={styles.chips}>
                     {KINDS.map(k => {
                         const on = k.key === kind;
                         return (
                             <TouchableOpacity key={k.key} onPress={() => setKind(k.key)} style={[styles.chip, on && styles.chipOn]} accessibilityRole="radio" accessibilityState={{ checked: on }}>
-                                <Text style={[styles.chipText, on && styles.chipTextOn]}>{k.label}</Text>
+                                <Text style={[styles.chipText, on && styles.chipTextOn]}>{k.label()}</Text>
                             </TouchableOpacity>
                         );
                     })}
                 </View>
                 <TextInput
                     value={text}
-                    onChangeText={t => setText(t.slice(0, MAX))}
+                    onChangeText={value => setText(value.slice(0, MAX))}
                     onBlur={() => setTouched(true)}
-                    placeholder="Escribí acá…"
+                    placeholder={t('support.placeholder')}
                     placeholderTextColor={DS.textMuted}
                     multiline
                     textAlignVertical="top"
                     style={[styles.textarea, touched && tooShort && styles.inputError]}
-                    accessibilityLabel="Tu mensaje"
+                    accessibilityLabel={t('support.messageA11y')}
                 />
                 <View style={styles.counterRow}>
                     <Text style={[styles.small, touched && tooShort && { color: DS.redLight }]}>
-                        {touched && tooShort ? `Escribí al menos ${MIN} caracteres.` : 'Sin nombre ni teléfono, por favor.'}
+                        {touched && tooShort ? t('support.minChars', { n: MIN }) : t('support.noPersonal')}
                     </Text>
                     <Text style={styles.small}>{text.length} / {MAX}</Text>
                 </View>
-                <Text style={styles.label}>TU CORREO (OPCIONAL)</Text>
+                <Text style={styles.label}>{t('support.emailCaps')}</Text>
                 <TextInput
                     value={email}
                     onChangeText={setEmail}
-                    placeholder="Solo si querés que te respondamos"
+                    placeholder={t('support.emailPlaceholder')}
                     placeholderTextColor={DS.textMuted}
                     autoCapitalize="none"
                     keyboardType="email-address"
                     autoComplete="email"
                     style={[styles.input, badEmail && touched && styles.inputError]}
                 />
-                {badEmail && touched ? <Text style={[styles.small, { color: DS.redLight }]}>Revisá el correo.</Text> : null}
+                {badEmail && touched ? <Text style={[styles.small, { color: DS.redLight }]}>{t('support.checkEmail')}</Text> : null}
                 <TouchableOpacity style={styles.checkRow} onPress={() => setWithTech(v => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: withTech }}>
                     <View style={[styles.check, withTech && styles.checkOn]}>{withTech && <Check size={13} color={DS.ink} strokeWidth={3} />}</View>
                     <View style={{ flex: 1 }}>
-                        <Text style={styles.checkLabel}>Incluir datos técnicos</Text>
-                        <Text style={styles.small}>Versión de la app, modelo y sistema del teléfono. Nada de tu ubicación ni de tu ID.</Text>
+                        <Text style={styles.checkLabel}>{t('support.techLabel')}</Text>
+                        <Text style={styles.small}>{t('support.techSub')}</Text>
                     </View>
                 </TouchableOpacity>
                 {error ? <Text style={[styles.small, { color: DS.redLight }]}>{error}</Text> : null}
                 <TouchableOpacity style={[styles.primary, (tooShort || sending) && styles.primaryOff]} onPress={send} disabled={sending}>
                     {sending ? <ActivityIndicator color={DS.ink} /> : <Send size={18} color={tooShort ? DS.textMuted : DS.ink} />}
-                    <Text style={[styles.primaryText, tooShort && { color: DS.textMuted }]}>Enviar</Text>
+                    <Text style={[styles.primaryText, tooShort && { color: DS.textMuted }]}>{t('support.send')}</Text>
                 </TouchableOpacity>
             </ScrollView>
         </KeyboardAvoidingView>

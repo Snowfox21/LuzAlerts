@@ -3,6 +3,7 @@ import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-nativ
 
 import { DS } from '../components/DesignSystem';
 import { cleanNis, isValidNis, NIS_LENGTH } from './nis';
+import { useTranslation } from '../i18n';
 
 export function NisField({ value, onChange, onSave, allowEmptySave, autoFocus }: {
     value: string;
@@ -12,6 +13,7 @@ export function NisField({ value, onChange, onSave, allowEmptySave, autoFocus }:
     autoFocus?: boolean;
 }) {
     const [focused, setFocused] = useState(false);
+    const { t } = useTranslation();
     const [touched, setTouched] = useState(false);
     const incomplete = value.length > 0 && value.length < NIS_LENGTH;
     const showError = touched && !focused && incomplete;
@@ -28,9 +30,9 @@ export function NisField({ value, onChange, onSave, allowEmptySave, autoFocus }:
                     ]}
                     value={value}
                     onChangeText={text => onChange(cleanNis(text))}
-                    placeholder="Número de NIS"
+                    placeholder={t('nis.placeholder')}
                     placeholderTextColor={DS.textMuted}
-                    accessibilityLabel="Número de NIS"
+                    accessibilityLabel={t('nis.placeholder')}
                     keyboardType="number-pad"
                     inputMode="numeric"
                     autoFocus={autoFocus}
@@ -48,14 +50,14 @@ export function NisField({ value, onChange, onSave, allowEmptySave, autoFocus }:
                         accessibilityRole="button"
                         accessibilityState={{ disabled: !canSave }}
                     >
-                        <Text style={styles.saveText}>Guardar</Text>
+                        <Text style={styles.saveText}>{t('nis.save')}</Text>
                     </TouchableOpacity>
                 ) : null}
             </View>
             <Text style={[styles.counter, showError && styles.errorText]}>
                 {showError
-                    ? 'El NIS tiene 7 dígitos. Lo encontrás arriba en tu factura de ANDE.'
-                    : `${value.length} de ${NIS_LENGTH} dígitos`}
+                    ? t('nis.error')
+                    : t('nis.progress', { n: value.length, total: NIS_LENGTH })}
             </Text>
         </View>
     );

@@ -9,6 +9,7 @@ import { getOrCreateDeviceId } from '../utils/device';
 import { zoneFromGps } from '../utils/homeZone';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isDeferred } from '../utils/permissionsDeferred';
+import { currentLanguage, Language, onLanguageChosen } from '../i18n';
 
 // El mismo valor que ONBOARDING_KEY de app/onboarding.tsx (no se importa para no
 // arrastrar la pantalla al arranque).
@@ -80,6 +81,8 @@ export function registerDevice(): Promise<void> {
             const payload: Record<string, unknown> = {
                 device_id: deviceId,
                 fcm_token: pushToken,
+                // Idioma de la app: los pushes llegan en este idioma.
+                locale: currentLanguage(),
                 latitude: zone?.latitude ?? null,
                 longitude: zone?.longitude ?? null,
             };
@@ -103,6 +106,17 @@ export function registerDevice(): Promise<void> {
     })();
 }
 
+/** Cuando la persona cambia el idioma a mano, se lo decimos al servidor para
+ *  que los pushes lleguen en ese idioma. */
+async function sendLocale(locale: Language): Promise<void> {
+    try {
+        await apiClient.post('/users/', { device_id: await getOrCreateDeviceId(), locale });
+    } catch (err) {
+        console.warn('Locale update failed:', err);
+    }
+}
+
 export function useDeviceSetup() {
     useEffect(() => { registerDevice(); }, []);
+    useEffect(() => onLanguageChosen(lang => { sendLocale(lang); }), []);
 }

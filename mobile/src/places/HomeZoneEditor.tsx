@@ -4,12 +4,14 @@ import { MapPin } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 import { AddressSearch } from './AddressSearch';
 import { FoundAddress, locateInParaguay, saveHomeZone } from './places';
+import { useTranslation } from '../i18n';
 
 /**
  * Выбор "Mi zona": по GPS или по адресу. GPS принимается только внутри
  * Парагвая — за границей он дал бы точку, где отключений не бывает.
  */
 export function HomeZoneEditor({ onSaved }: { onSaved: (place: FoundAddress) => void }) {
+    const { t } = useTranslation();
     const [locating, setLocating] = useState(false);
     const [outside, setOutside] = useState(false);
 
@@ -25,14 +27,14 @@ export function HomeZoneEditor({ onSaved }: { onSaved: (place: FoundAddress) => 
         try {
             const result = await locateInParaguay();
             if (result.kind === 'denied') {
-                Alert.alert('Permiso denegado', 'Sin permiso de ubicación podés buscar tu zona por dirección.');
+                Alert.alert(t('places.permDeniedTitle'), t('places.permDeniedBody'));
             } else if (result.kind === 'outside') {
                 setOutside(true);
             } else {
                 await save(result.place);
             }
         } catch {
-            Alert.alert('Ubicación no disponible', 'Asegurate de que el GPS esté encendido y tengas conexión.');
+            Alert.alert(t('places.locUnavailableTitle'), t('places.locUnavailableBody'));
         } finally {
             setLocating(false);
         }
@@ -42,14 +44,14 @@ export function HomeZoneEditor({ onSaved }: { onSaved: (place: FoundAddress) => 
         <View style={styles.panel}>
             <TouchableOpacity style={styles.gpsButton} onPress={useGps} disabled={locating}>
                 {locating ? <ActivityIndicator size="small" color={DS.amber} /> : <MapPin size={16} color={DS.amber} />}
-                <Text style={styles.gpsText}>Usar mi ubicación actual</Text>
+                <Text style={styles.gpsText}>{t('places.useMyLocation')}</Text>
             </TouchableOpacity>
             {outside && (
                 <Text style={styles.hint}>
-                    Estás fuera de Paraguay. Buscá tu casa (o la de tu familia) por dirección y te avisamos de los cortes ahí.
+                    {t('places.outside')}
                 </Text>
             )}
-            <Text style={styles.hint}>O buscá por dirección:</Text>
+            <Text style={styles.hint}>{t('places.orSearch')}</Text>
             <AddressSearch onFound={save} />
         </View>
     );

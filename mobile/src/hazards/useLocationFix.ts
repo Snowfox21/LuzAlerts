@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as Location from 'expo-location';
 import { isWithinParaguay } from '../utils/homeZone';
+import { t } from '../i18n';
 
 export interface Fix { latitude: number; longitude: number; accuracy: number | null }
 
@@ -14,13 +15,13 @@ export function useLocationFix(): { fix: Fix | null; error: string | null } {
         (async () => {
             const { status } = await Location.requestForegroundPermissionsAsync();
             if (!alive) return;
-            if (status !== 'granted') { setError('Activá la ubicación para mandar la avería.'); return; }
+            if (status !== 'granted') { setError(t('hazard.needLocation')); return; }
             const watcher = await Location.watchPositionAsync(
                 { accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 2 },
                 pos => {
                     if (!alive) return;
                     if (!isWithinParaguay(pos.coords.latitude, pos.coords.longitude)) {
-                        setError('Solo se pueden reportar averías en Paraguay.');
+                        setError(t('hazard.onlyParaguay'));
                         return;
                     }
                     setError(null);
@@ -30,7 +31,7 @@ export function useLocationFix(): { fix: Fix | null; error: string | null } {
             // Si la pantalla se cerró mientras arrancaba, el GPS no queda prendido.
             if (!alive) { watcher.remove(); return; }
             sub = watcher;
-        })().catch(() => { if (alive) setError('No pudimos obtener tu ubicación.'); });
+        })().catch(() => { if (alive) setError(t('hayLuz.noFix')); });
         return () => { alive = false; sub?.remove(); };
     }, []);
     return { fix, error };

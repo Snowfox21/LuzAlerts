@@ -5,6 +5,7 @@ import { BellRing } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 import { registerDevice } from '../hooks/useDeviceSetup';
 import { clearDeferred } from '../utils/permissionsDeferred';
+import { useTranslation } from '../i18n';
 
 /**
  * Ajustes (teléfono): solo aparece si las notificaciones no están permitidas,
@@ -15,6 +16,8 @@ import { clearDeferred } from '../utils/permissionsDeferred';
 export function NativePushRow() {
     const [state, setState] = useState<'granted' | 'ask' | 'blocked' | null>(null);
     const [busy, setBusy] = useState(false);
+
+    const { t } = useTranslation();
 
     const refresh = useCallback(async () => {
         const p = await Notifications.getPermissionsAsync();
@@ -53,11 +56,11 @@ export function NativePushRow() {
         <TouchableOpacity style={styles.row} onPress={onPress} disabled={busy} activeOpacity={0.7} accessibilityRole="button">
             <BellRing size={20} color={state === 'blocked' ? DS.redLight : DS.amber} />
             <View style={styles.text}>
-                <Text style={styles.label}>{state === 'blocked' ? 'Notificaciones bloqueadas' : 'Activar notificaciones'}</Text>
+                <Text style={styles.label}>{state === 'blocked' ? t('push.blocked') : t('push.enable')}</Text>
                 <Text style={styles.sub}>
                     {state === 'blocked'
-                        ? 'Tocá para abrir los ajustes del teléfono y permitirlas.'
-                        : 'Tocá para recibir avisos de cortes cerca tuyo.'}
+                        ? t('push.blockedNativeSub')
+                        : t('push.enableSub')}
                 </Text>
             </View>
             {busy ? <ActivityIndicator size="small" color={DS.amber} /> : null}

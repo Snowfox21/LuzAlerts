@@ -6,7 +6,8 @@ import { DS } from '../components/DesignSystem';
 import { getOrCreateDeviceId } from '../utils/device';
 import { parseApiDate } from '../utils/date';
 import { DangerNote } from './DangerNote';
-import { FLAG_REASONS, flagHazard, Hazard, HAZARD_BG, HAZARD_COLOR, HazardCategory, isMedia, isZone, markHazardSeen } from './api';
+import { categoryLabel, FlagReason, flagHazard, flagReasons, Hazard, HAZARD_BG, HAZARD_COLOR, HazardCategory, isMedia, isZone, markHazardSeen } from './api';
+import { dateLocale, t, useTranslation } from '../i18n';
 import { WhatsAppButton } from '../share/WhatsAppButton';
 import { whatsAppSendUrl } from '../share/shareReport';
 import { hasSeenHazard, rememberSeenHazard } from './seen';
@@ -15,9 +16,9 @@ function ago(iso: string | null): string {
     const d = parseApiDate(iso ?? undefined);
     if (!d) return '';
     const min = Math.max(1, Math.round((Date.now() - d.getTime()) / 60000));
-    if (min < 60) return `Hace ${min} min`;
+    if (min < 60) return t('time.minAgo', { n: min });
     const h = Math.round(min / 60);
-    return h < 24 ? `Hace ${h} h` : `Hace ${Math.round(h / 24)} d`;
+    return h < 24 ? t('time.hAgo', { n: h }) : t('time.dAgo', { n: Math.round(h / 24) });
 }
 
 // Sin foto (avería de medios): el ícono de la categoría en su lugar.
@@ -26,36 +27,41 @@ const CATEGORY_ICON: Record<HazardCategory, typeof Zap> = {
 };
 
 // Para lo de los medios no hay foto que denunciar: «Ya no está / es un error».
-const MEDIA_FLAG_REASONS = [
-    { id: 'ya_no_esta', label: 'Ya no está / la arreglaron' },
-    { id: 'no_es_averia', label: 'No es una avería o el lugar está mal' },
-    { id: 'otro', label: 'Otro motivo' },
+const mediaFlagReasons = () => [
+    { id: 'ya_no_esta', label: t('hazard.reason.fixed') },
+    { id: 'no_es_averia', label: t('hazard.reason.notHazard') },
+    { id: 'otro', label: t('hazard.reason.other') },
 ];
 
-function timeOf(iso: string | null): string {
+/** «Desde hoy 14:05» o, con short, «hoy 14:05». Siempre en hora de Paraguay. */
+function timeOf(iso: string | null, short = false): string {
     const d = parseApiDate(iso ?? undefined);
     if (!d) return '';
-    const hm = d.toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Asuncion' });
-    const today = new Date().toLocaleDateString('es-PY', { timeZone: 'America/Asuncion' }) === d.toLocaleDateString('es-PY', { timeZone: 'America/Asuncion' });
-    return today ? `Desde hoy ${hm}` : `Desde el ${d.toLocaleDateString('es-PY', { day: 'numeric', month: 'numeric', timeZone: 'America/Asuncion' })} ${hm}`;
+    const locale = dateLocale();
+    const hm = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Asuncion' });
+    const today = new Date().toLocaleDateString(locale, { timeZone: 'America/Asuncion' }) === d.toLocaleDateString(locale, { timeZone: 'America/Asuncion' });
+    if (today) return short ? t('time.todayShort', { time: hm }) : t('time.sinceToday', { time: hm });
+    const date = d.toLocaleDateString(locale, { day: 'numeric', month: 'numeric', timeZone: 'America/Asuncion' });
+    return short ? t('time.dateShort', { date, time: hm }) : t('time.sinceDate', { date, time: hm });
 }
 
 /** «Por datos de una fuente externa · Medio, hace N min» y «Ver la nota». */
 export function SourceLine({ hazard }: { hazard: Hazard }) {
+    const { t } = useTranslation();
     const sources = hazard.sources ?? [];
     const first = sources[0];
     if (!first) return null;
     const more = sources.length - 1;
     return (
         <TouchableOpacity style={styles.source} activeOpacity={0.8} onPress={() => Linking.openURL(first.url).catch(() => {})}
-            accessibilityRole="link" accessibilityLabel={`Ver la nota de ${first.outlet}`}>
+            accessibilityRole="link" accessibilityLabel={t('hazard.readArticleFrom', { outlet: first.outlet })}>
             <Newspaper size={15} color={DS.textMid} />
             <Text style={styles.sourceText}>
-                Por datos de una fuente externa · <Text style={styles.sourceOutlet}>{first.outlet}</Text>
-                {more > 0 ? ` y ${more} más` : ''}{hazard.published_at ? `, ${ago(hazard.published_at).toLowerCase()}` : ''}
+                {t('hazard.sourcePrefix')}<Text style={styles.sourceOutlet}>{first.outlet}</Text>
+                {more > 0 ? t('hazard.andMore', { n: more }) : ''}{hazard.published_at ? `, ${ago(hazard.published_at).toLowerCase()}` : ''}
             </Text>
             <View style={styles.sourceLink}>
-                <Text style={styles.sourceLinkText}>Ver la nota</Text>
+                <Text style={styles.sourceLinkText}>{t('hazard.readArticle')}</Text>
                 <ExternalLink size={12} color={DS.amber} />
             </View>
         </TouchableOpacity>
@@ -65,51 +71,57 @@ export function SourceLine({ hazard }: { hazard: Hazard }) {
 /** Tarjeta de una zona afectada (evento masivo según medios). */
 /** Zona verde: según medios, ya volvió la luz (modo temporal). */
 function PowerZoneCard({ hazard }: { hazard: Hazard }) {
+    const { t } = useTranslation();
     const link = hazard.sources?.[0]?.url;
-    const place = [hazard.barrio, hazard.city].filter(Boolean).join(', ') || 'Zona';
-    const share = `💡 ${hazard.comment ?? 'Volvió la luz'} (${place}). Según medios${link ? `: ${link}` : ''}. Vía LuzAlerts`;
+    const place = [hazard.barrio, hazard.city].filter(Boolean).join(', ') || t('hazard.zone');
+    const share = t('hazard.sharePower', { text: hazard.comment ?? t('status.powerBack'), place, link: link ? `: ${link}` : '' });
     return (
         <View style={styles.wrap}>
             <View style={styles.chipRow}>
-                <Text style={[styles.chip, styles.chipPower]}>VOLVIÓ LA LUZ</Text>
-                <Text style={styles.time}>{timeOf(hazard.published_at).replace('Desde ', '')}</Text>
+                <Text style={[styles.chip, styles.chipPower]}>{t('hazard.powerKicker')}</Text>
+                <Text style={styles.time}>{timeOf(hazard.published_at, true)}</Text>
             </View>
             <View>
-                <Text style={styles.title}>{hazard.comment || 'Volvió la luz'}</Text>
-                <Text style={styles.address}>{place} · la zona es aproximada</Text>
+                <Text style={styles.title}>{hazard.comment || t('status.powerBack')}</Text>
+                <Text style={styles.address}>{place}{t('hazard.approx')}</Text>
             </View>
-            <Text style={styles.powerNote}>Puede haber cuadras todavía sin luz. Si no tenés, reportalo con «Sin luz».</Text>
+            <Text style={styles.powerNote}>{t('hazard.powerNote')}</Text>
             <SourceLine hazard={hazard} />
-            <WhatsAppButton label="Compartir" onPress={() => Linking.openURL(whatsAppSendUrl(share)).catch(() => {})} />
+            <WhatsAppButton label={t('common.share')} onPress={() => Linking.openURL(whatsAppSendUrl(share)).catch(() => {})} />
         </View>
     );
 }
 
 function ZoneCard({ hazard }: { hazard: Hazard }) {
+    const { t } = useTranslation();
     if (hazard.kind === 'power') return <PowerZoneCard hazard={hazard} />;
     const link = hazard.sources?.[0]?.url;
-    const share = `⚠️ ${hazard.comment ?? 'Zona afectada'}${hazard.city ? ` (${hazard.city})` : ''}. Según medios${link ? `: ${link}` : ''}. No te acerques a cables caídos; emergencias ANDE: 160. Vía LuzAlerts`;
+    const share = t('hazard.shareZone', {
+        text: hazard.comment ?? t('status.affectedZone'),
+        city: hazard.city ? ` (${hazard.city})` : '',
+        link: link ? `: ${link}` : '',
+    });
     return (
         <View style={styles.wrap}>
             <View style={styles.chipRow}>
-                <Text style={[styles.chip, styles.chipZone]}>ZONA AFECTADA</Text>
+                <Text style={[styles.chip, styles.chipZone]}>{t('hazard.zoneKicker')}</Text>
                 <Text style={styles.time}>{timeOf(hazard.published_at)}</Text>
             </View>
             <View>
-                <Text style={styles.title}>{hazard.comment || 'Problemas en la zona'}</Text>
-                <Text style={styles.address}>{hazard.city ?? 'Zona'} · la zona es aproximada</Text>
+                <Text style={styles.title}>{hazard.comment || t('hazard.zoneTitle')}</Text>
+                <Text style={styles.address}>{hazard.city ?? t('hazard.zone')}{t('hazard.approx')}</Text>
             </View>
             <SourceLine hazard={hazard} />
             <View style={styles.zoneDanger}>
                 <AlertTriangle size={15} color={DS.redLight} />
-                <Text style={styles.zoneDangerText}>No toques ni te acerques a cables caídos. Si ves uno, llamá al 160.</Text>
+                <Text style={styles.zoneDangerText}>{t('hazard.zoneWarning')}</Text>
             </View>
             <View style={styles.buttons}>
                 <TouchableOpacity style={[styles.btn, styles.btnCall]} onPress={() => Linking.openURL('tel:160').catch(() => {})} activeOpacity={0.8}>
                     <Phone size={15} color={DS.text} />
-                    <Text style={styles.btnCallText}>Llamar al 160</Text>
+                    <Text style={styles.btnCallText}>{t('common.call160')}</Text>
                 </TouchableOpacity>
-                <WhatsAppButton label="Compartir" compact style={{ flex: 1 }}
+                <WhatsAppButton label={t('common.share')} compact style={{ flex: 1 }}
                     onPress={() => Linking.openURL(whatsAppSendUrl(share)).catch(() => {})} />
             </View>
         </View>
@@ -122,6 +134,7 @@ export function HazardCard({ hazard, onChange, large = false }: {
     onChange?: (h: Hazard) => void;
     large?: boolean;
 }) {
+    const { t } = useTranslation();
     const [busy, setBusy] = useState(false);
     const [seen, setSeen] = useState<boolean | null>(null);
     const [flagOpen, setFlagOpen] = useState(false);
@@ -130,6 +143,7 @@ export function HazardCard({ hazard, onChange, large = false }: {
     const address = [hazard.street, hazard.barrio].filter(Boolean).join(', ') || hazard.city || '';
     const media = isMedia(hazard);
     const CatIcon = CATEGORY_ICON[hazard.category] ?? AlertTriangle;
+    const catLabel = categoryLabel(hazard.category);
 
     const onSeen = async () => {
         if (busy || seen) return;
@@ -140,7 +154,7 @@ export function HazardCard({ hazard, onChange, large = false }: {
             setSeen(true);
             onChange?.(updated);
         } catch {
-            Alert.alert('No se pudo', 'Revisá la conexión y probá de nuevo.');
+            Alert.alert(t('common.couldNot'), t('common.checkConnection'));
         } finally {
             setBusy(false);
         }
@@ -149,10 +163,10 @@ export function HazardCard({ hazard, onChange, large = false }: {
     const onFlag = () => setFlagOpen(true);
     const sendFlag = async (reason: string) => {
         try {
-            await flagHazard(hazard.id, await getOrCreateDeviceId(), reason as (typeof FLAG_REASONS)[number]['id']);
-            Alert.alert('Gracias', 'La vamos a revisar.');
+            await flagHazard(hazard.id, await getOrCreateDeviceId(), reason as FlagReason);
+            Alert.alert(t('common.thanks'), t('hazard.weWillReview'));
         } catch {
-            Alert.alert('No se pudo', 'Revisá la conexión y probá de nuevo.');
+            Alert.alert(t('common.couldNot'), t('common.checkConnection'));
         }
     };
 
@@ -162,30 +176,30 @@ export function HazardCard({ hazard, onChange, large = false }: {
         <View style={styles.wrap}>
             <ChoiceSheet
                 visible={flagOpen}
-                title={media ? 'Ya no está / es un error' : 'Reportar esta foto'}
-                message={media ? '¿Qué pasa con esta avería?' : '¿Qué pasa con la foto?'}
-                choices={media ? MEDIA_FLAG_REASONS : FLAG_REASONS.map(r => ({ id: r.id, label: r.label }))}
+                title={media ? t('hazard.goneOrError') : t('hazard.reportPhoto')}
+                message={media ? t('hazard.whatsWrong') : t('hazard.whatsWrongPhoto')}
+                choices={media ? mediaFlagReasons() : flagReasons()}
                 onChoose={sendFlag}
                 onClose={() => setFlagOpen(false)}
             />
             <View style={[styles.top, large && styles.topLarge]}>
                 {hazard.photo_url ? (
-                    <Image source={{ uri: hazard.photo_url }} style={large ? styles.photoLarge : styles.photo} accessibilityLabel={`Foto: ${hazard.category_label}`} />
+                    <Image source={{ uri: hazard.photo_url }} style={large ? styles.photoLarge : styles.photo} accessibilityLabel={t('hazard.photoOf', { label: catLabel })} />
                 ) : (
                     <View style={styles.iconTile}><CatIcon size={34} color={HAZARD_COLOR} /></View>
                 )}
                 <View style={large ? styles.infoLarge : styles.info}>
                     <View style={styles.chipRow}>
-                        <Text style={styles.chip}>AVERÍA</Text>
+                        <Text style={styles.chip}>{t('hazard.kicker')}</Text>
                         <Text style={styles.time}>{ago(hazard.published_at)}</Text>
                     </View>
-                    <Text style={styles.title}>{hazard.category_label}</Text>
+                    <Text style={styles.title}>{catLabel}</Text>
                     {address ? <Text style={styles.address}>{address}</Text> : null}
                     {!media && (
                         <View style={styles.seenRow}>
                             <CheckCircle2 size={13} color={DS.greenLight} />
                             <Text style={styles.seenText}>
-                                Revisado{hazard.seen_count > 0 ? ` · ${hazard.seen_count} ${hazard.seen_count === 1 ? 'vecino lo vio' : 'vecinos lo vieron'}` : ''}
+                                {t('hazard.reviewed')}{hazard.seen_count > 0 ? ` · ${t('hazard.seen', { count: hazard.seen_count })}` : ''}
                             </Text>
                         </View>
                     )}
@@ -197,17 +211,17 @@ export function HazardCard({ hazard, onChange, large = false }: {
             <View style={styles.buttons}>
                 <TouchableOpacity style={[styles.btn, styles.btnSeen, seen && styles.btnDone]} onPress={onSeen} disabled={busy || !!seen} activeOpacity={0.8}>
                     {busy ? <ActivityIndicator color={DS.ink} /> : (
-                        <Text style={[styles.btnSeenText, seen && styles.btnDoneText]}>{seen ? 'Lo marcaste' : 'Yo también lo veo'}</Text>
+                        <Text style={[styles.btnSeenText, seen && styles.btnDoneText]}>{seen ? t('hazard.youMarked') : t('hazard.iSeeItToo')}</Text>
                     )}
                 </TouchableOpacity>
                 <TouchableOpacity style={[styles.btn, styles.btnCall]} onPress={() => Linking.openURL('tel:160').catch(() => {})} activeOpacity={0.8}>
                     <Phone size={15} color={DS.text} />
-                    <Text style={styles.btnCallText}>Llamar al 160</Text>
+                    <Text style={styles.btnCallText}>{t('common.call160')}</Text>
                 </TouchableOpacity>
             </View>
             <TouchableOpacity style={styles.flag} onPress={onFlag} hitSlop={8}>
                 <Flag size={12} color={DS.textMuted} />
-                <Text style={styles.flagText}>{media ? 'Ya no está / es un error' : 'Reportar esta foto'}</Text>
+                <Text style={styles.flagText}>{media ? t('hazard.goneOrError') : t('hazard.reportPhoto')}</Text>
             </TouchableOpacity>
         </View>
     );

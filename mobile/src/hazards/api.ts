@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import apiClient from '../api/client';
+import { t } from '../i18n';
 
 /** Averías con foto (docs/design/averia.md) y de medios (docs/design/averia-fuente-externa.md). */
 export type HazardCategory = 'cable' | 'poste' | 'chispas' | 'arbol_cables' | 'arbol_calle' | 'otra';
@@ -48,7 +49,23 @@ export const CATEGORIES: { id: HazardCategory; label: string; sub?: string }[] =
     { id: 'otra', label: 'Otra avería' },
 ];
 
-export const categoryLabel = (c: HazardCategory) => CATEGORIES.find(x => x.id === c)?.label ?? 'Avería';
+// CATEGORIES queda en español para la moderación; la app muestra estas.
+const CATEGORY_KEY = {
+    cable: 'cable', poste: 'poste', chispas: 'chispas', arbol_cables: 'arbolCables', arbol_calle: 'arbolCalle', otra: 'otra',
+} as const satisfies Record<HazardCategory, string>;
+const CATEGORY_SUB_KEY: Partial<Record<HazardCategory, 'cableSub' | 'chispasSub' | 'arbolCalleSub'>> = {
+    cable: 'cableSub', chispas: 'chispasSub', arbol_calle: 'arbolCalleSub',
+};
+
+/** Nombre de la categoría en el idioma de la app. */
+export const categoryLabel = (c: HazardCategory): string =>
+    c in CATEGORY_KEY ? t(`hazardCat.${CATEGORY_KEY[c]}`) : t('status.hazard');
+
+/** Aclaración de la categoría (si tiene) en el idioma de la app. */
+export const categorySub = (c: HazardCategory): string | undefined => {
+    const key = CATEGORY_SUB_KEY[c];
+    return key ? t(`hazardCat.${key}`) : undefined;
+};
 export const isTreeCategory = (c: HazardCategory) => c === 'arbol_calle' || c === 'arbol_cables';
 
 export async function fetchHazards(): Promise<Hazard[]> {
@@ -68,12 +85,13 @@ export async function markHazardSeen(id: number, deviceId: string): Promise<Haza
 
 export type FlagReason = 'se_ve_mi_casa' | 'persona' | 'no_es_averia' | 'ya_no_esta' | 'otro';
 
-export const FLAG_REASONS: { id: FlagReason; label: string }[] = [
-    { id: 'se_ve_mi_casa', label: 'Se ve mi casa' },
-    { id: 'persona', label: 'Se ve una persona o una patente' },
-    { id: 'no_es_averia', label: 'No es una avería' },
-    { id: 'ya_no_esta', label: 'Ya la arreglaron' },
-    { id: 'otro', label: 'Otro motivo' },
+/** Motivos para denunciar una foto, en el idioma de la app. */
+export const flagReasons = (): { id: FlagReason; label: string }[] => [
+    { id: 'se_ve_mi_casa', label: t('hazard.photoReason.myHouse') },
+    { id: 'persona', label: t('hazard.photoReason.person') },
+    { id: 'no_es_averia', label: t('hazard.photoReason.notHazard') },
+    { id: 'ya_no_esta', label: t('hazard.photoReason.fixed') },
+    { id: 'otro', label: t('hazard.reason.other') },
 ];
 
 export async function flagHazard(id: number, deviceId: string, reason: FlagReason): Promise<void> {
@@ -119,5 +137,5 @@ export async function createHazard(h: NewHazard): Promise<{ id: number; status: 
 export function hazardErrorMessage(error: unknown): string {
     const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
     if (typeof detail === 'string') return detail;
-    return 'No pudimos mandarla. Revisá la conexión y probá de nuevo.';
+    return t('hazard.sendFailed');
 }

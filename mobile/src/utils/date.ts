@@ -1,3 +1,5 @@
+import { currentLanguage, dateLocale, t } from '../i18n';
+
 function hasTimezone(value: string): boolean {
     const tPos = value.indexOf('T');
     const tail = tPos >= 0 ? value.slice(tPos + 1) : value;
@@ -43,7 +45,18 @@ export function formatLocalDateTime24(value?: string): string {
 }
 
 function formatDateTime24Value(date: Date | null): string {
-    if (!date) return 'No especificado';
+    if (!date) return t('common.notSpecified');
+
+    // En inglés y portugués, el orden de día y mes de cada idioma; en
+    // español queda como siempre (11.12.2026, 14:05).
+    if (currentLanguage() !== 'es') {
+        try {
+            return new Intl.DateTimeFormat(dateLocale(), {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+            }).format(date);
+        } catch {}
+    }
 
     const day = String(date.getDate()).padStart(2, '0');
     const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -61,10 +74,10 @@ export function relativeTime(value?: string, opts?: { justNow?: string }): strin
     if (!date) return '';
 
     const diff = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
-    if (diff < 60) return opts?.justNow ?? 'Ahora';
-    if (diff < 3600) return `Hace ${Math.floor(diff / 60)} min`;
-    if (diff < 86400) return `Hace ${Math.floor(diff / 3600)} h`;
-    return `Hace ${Math.floor(diff / 86400)} d`;
+    if (diff < 60) return opts?.justNow ?? t('time.justNow');
+    if (diff < 3600) return t('time.minAgo', { n: Math.floor(diff / 60) });
+    if (diff < 86400) return t('time.hAgo', { n: Math.floor(diff / 3600) });
+    return t('time.dAgo', { n: Math.floor(diff / 86400) });
 }
 
 export function ageMinutes(value?: string): number {

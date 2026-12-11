@@ -8,6 +8,7 @@ import { isWithinParaguay } from '../utils/homeZone';
 import { reverseGeocode } from '../utils/reverseGeocode';
 import { PowerMarkerIcon } from './PowerMarker';
 import { HayLuzReport, markHayLuz, POWER_COLOR } from './api';
+import { useTranslation } from '../i18n';
 
 /** «¿Tenés luz acá?»: marca la ubicación actual como «acá hay luz». */
 export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
@@ -16,6 +17,7 @@ export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
     onMarked: (r: HayLuzReport) => void;
 }) {
     const { bottom } = useSafeAreaInsets();
+    const { t } = useTranslation();
     const [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null);
     const [address, setAddress] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -29,14 +31,14 @@ export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
         (async () => {
             const { status } = await Location.requestForegroundPermissionsAsync();
             if (!alive) return;
-            if (status !== 'granted') { setError('Activá la ubicación para marcar dónde hay luz.'); return; }
+            if (status !== 'granted') { setError(t('hayLuz.enableLocationMark')); return; }
             const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
             if (!alive) return;
-            if (!isWithinParaguay(pos.coords.latitude, pos.coords.longitude)) { setError('Solo se puede marcar en Paraguay.'); return; }
+            if (!isWithinParaguay(pos.coords.latitude, pos.coords.longitude)) { setError(t('hayLuz.onlyParaguay')); return; }
             setPoint({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
             const geo = await reverseGeocode(pos.coords.latitude, pos.coords.longitude).catch(() => null);
             if (alive && geo) setAddress([geo.street, geo.district ?? geo.subregion, geo.city].filter(Boolean).join(', ') || null);
-        })().catch(() => { if (alive) setError('No pudimos obtener tu ubicación.'); });
+        })().catch(() => { if (alive) setError(t('hayLuz.noFix')); });
         return () => { alive = false; };
     }, [visible]);
 
@@ -49,7 +51,7 @@ export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
             onClose();
         } catch (e) {
             const status = (e as { response?: { status?: number } })?.response?.status;
-            Alert.alert('No se pudo', status === 429 ? 'Marcaste muchas veces seguidas. Probá en un rato.' : 'Revisá la conexión y probá de nuevo.');
+            Alert.alert(t('common.couldNot'), status === 429 ? t('hayLuz.tooMany') : t('common.checkConnection'));
         } finally {
             setBusy(false);
         }
@@ -57,36 +59,36 @@ export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
 
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Cerrar" />
+            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
                 <View style={[styles.sheet, { paddingBottom: bottom + 16 }]}>
                     <View style={styles.handle} />
                     <View style={styles.head}>
                         <PowerMarkerIcon size={40} iconSize={22} />
                         <View style={{ flex: 1 }}>
-                            <Text style={styles.title}>¿Tenés luz acá?</Text>
+                            <Text style={styles.title}>{t('hayLuz.sheetTitle')}</Text>
                             <Text style={styles.address} numberOfLines={2}>
-                                {error ?? (address ?? (point ? 'Tu ubicación actual' : 'Buscando tu ubicación…'))}
+                                {error ?? (address ?? (point ? t('common.yourCurrentLocation') : t('hayLuz.locating')))}
                             </Text>
                         </View>
                     </View>
-                    <Text style={styles.body}>Va al mapa como «Acá hay luz», sin tu nombre. Si en 12 h nadie lo confirma, se quita solo.</Text>
+                    <Text style={styles.body}>{t('hayLuz.sheetNote')}</Text>
                     <View style={styles.tip}>
                         <Plug size={15} color={DS.textMid} />
-                        <Text style={styles.tipText}>¿Podés ofrecer para cargar celulares? Contalo en el comentario.</Text>
+                        <Text style={styles.tipText}>{t('hayLuz.chargingHint')}</Text>
                     </View>
                     <TextInput
                         style={styles.input}
-                        placeholder="Comentario (opcional)"
+                        placeholder={t('hayLuz.commentPlaceholder')}
                         placeholderTextColor={DS.textMuted}
                         value={comment}
                         onChangeText={setComment}
                         maxLength={280}
                     />
                     <TouchableOpacity style={[styles.primary, (!point || busy) && { opacity: 0.6 }]} onPress={submit} disabled={!point || busy} accessibilityRole="button">
-                        {busy ? <ActivityIndicator color={DS.ink} /> : <Text style={styles.primaryText}>Sí, acá hay luz</Text>}
+                        {busy ? <ActivityIndicator color={DS.ink} /> : <Text style={styles.primaryText}>{t('hayLuz.submit')}</Text>}
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={onClose} style={styles.cancel}><Text style={styles.cancelText}>Cancelar</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={onClose} style={styles.cancel}><Text style={styles.cancelText}>{t('common.cancel')}</Text></TouchableOpacity>
                 </View>
             </KeyboardAvoidingView>
         </Modal>

@@ -26,6 +26,7 @@ import { shareOutage } from '../../src/share/outageShare';
 import { WhatsAppButton } from '../../src/share/WhatsAppButton';
 import { getOrCreateDeviceId } from '../../src/utils/device';
 import { DS, SectionCard, StatusChip, sharedStyles, statusMeta } from '../../src/components/DesignSystem';
+import { useTranslation } from '../../src/i18n';
 
 interface Comment {
     id: number;
@@ -130,6 +131,7 @@ export function OutageDetail({ id, embedded = false, reloadToken = 0 }: {
     // La barra de navegación del teléfono se dibuja encima de la app (edge-to-edge):
     // sin este margen tapa el campo de comentario y el botón de enviar.
     const { bottom: bottomInset } = useSafeAreaInsets();
+    const { t } = useTranslation();
     const [outage, setOutage] = useState<Outage | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -177,7 +179,7 @@ export function OutageDetail({ id, embedded = false, reloadToken = 0 }: {
                 }
             })
             // Si falla una recarga, dejamos los datos que ya se veían.
-            .catch(() => { if (active && !reload) setError('No se pudo cargar la información del corte.'); })
+            .catch(() => { if (active && !reload) setError(t('outage.loadFailed')); })
             .finally(() => { if (active) setLoading(false); });
 
         apiClient.get<Comment[]>(`/outages/${id}/comments`)
@@ -205,7 +207,7 @@ export function OutageDetail({ id, embedded = false, reloadToken = 0 }: {
     if (loading) {
         return (
             <View style={sharedStyles.center}>
-                {!embedded && <Stack.Screen options={{ title: 'Detalle del corte' }} />}
+                {!embedded && <Stack.Screen options={{ title: t('outage.screenTitle') }} />}
                 <ActivityIndicator size="large" color={DS.amber} />
             </View>
         );
@@ -214,8 +216,8 @@ export function OutageDetail({ id, embedded = false, reloadToken = 0 }: {
     if (error || !outage) {
         return (
             <View style={sharedStyles.center}>
-                {!embedded && <Stack.Screen options={{ title: 'Detalle del corte' }} />}
-                <Text style={styles.errorText}>{error || 'Corte no encontrado'}</Text>
+                {!embedded && <Stack.Screen options={{ title: t('outage.screenTitle') }} />}
+                <Text style={styles.errorText}>{error || t('outage.notFound')}</Text>
             </View>
         );
     }
@@ -233,8 +235,8 @@ export function OutageDetail({ id, embedded = false, reloadToken = 0 }: {
         >
             {!embedded && <Stack.Screen
                 options={{
-                    title: 'Detalle del corte',
-                    headerBackTitle: 'Mapa',
+                    title: t('outage.screenTitle'),
+                    headerBackTitle: t('outage.mapBack'),
                     headerStyle: { backgroundColor: DS.bg },
                     headerTintColor: DS.text,
                     headerShadowVisible: false,
@@ -243,7 +245,7 @@ export function OutageDetail({ id, embedded = false, reloadToken = 0 }: {
                             onPress={() => shareOutage(outage, 'sheet')}
                             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                             accessibilityRole="button"
-                            accessibilityLabel="Compartir"
+                            accessibilityLabel={t('common.share')}
                         >
                             <Share2 size={20} color={DS.textMuted} />
                         </TouchableOpacity>
@@ -254,13 +256,13 @@ export function OutageDetail({ id, embedded = false, reloadToken = 0 }: {
                 <View style={styles.hero}>
                     <StatusChip status={outage.status} source={outage.source} />
                     <Text style={styles.title}>{outage.title}</Text>
-                    <Text style={styles.subtitle}>{outage.barrio || 'Zona no especificada'}</Text>
+                    <Text style={styles.subtitle}>{outage.barrio || t('outage.zoneUnknown')}</Text>
                     <View style={[styles.sourceBadge, { backgroundColor: outage.source === OutageSource.CROWDSOURCE ? 'rgba(168,85,247,0.12)' : 'rgba(100,116,139,0.15)' }]}>
                         {outage.source === OutageSource.CROWDSOURCE
                             ? <UsersRound size={13} color={DS.violetLight} />
                             : <Building2 size={13} color={DS.textMuted} />}
                         <Text style={[styles.sourceText, { color: outage.source === OutageSource.CROWDSOURCE ? DS.violetLight : DS.textMuted }]}>
-                            {outage.source === OutageSource.CROWDSOURCE ? 'Reportado por vecinos' : 'Fuente: ANDE'}
+                            {outage.source === OutageSource.CROWDSOURCE ? t('outage.reportedByNeighbors') : t('outage.sourceAnde')}
                         </Text>
                     </View>
                     <WhatsAppButton style={styles.shareButton} onPress={() => shareOutage(outage)} />
@@ -271,21 +273,21 @@ export function OutageDetail({ id, embedded = false, reloadToken = 0 }: {
                 <View style={styles.cards}>
                     {(outage.scheduled_start || outage.scheduled_end) && (
                         <SectionCard>
-                            <InfoTitle icon={<Clock3 size={18} color={DS.amber} />} title="Horario" />
-                            <InfoRow label="Inicio" value={formatLocalDateTime24(outage.scheduled_start)} />
-                            <InfoRow label="Fin estimado" value={formatLocalDateTime24(outage.scheduled_end)} />
+                            <InfoTitle icon={<Clock3 size={18} color={DS.amber} />} title={t('outage.schedule')} />
+                            <InfoRow label={t('outage.start')} value={formatLocalDateTime24(outage.scheduled_start)} />
+                            <InfoRow label={t('outage.estimatedEnd')} value={formatLocalDateTime24(outage.scheduled_end)} />
                         </SectionCard>
                     )}
 
                     <SectionCard>
-                        <InfoTitle icon={<MapPin size={18} color={DS.amber} />} title="Zona afectada" />
-                        <Text style={styles.cardPrimary}>{outage.barrio || 'Zona no especificada'}</Text>
+                        <InfoTitle icon={<MapPin size={18} color={DS.amber} />} title={t('status.affectedZone')} />
+                        <Text style={styles.cardPrimary}>{outage.barrio || t('outage.zoneUnknown')}</Text>
                         {outage.description ? <FormattedDescription text={outage.description} /> : null}
                     </SectionCard>
 
                     <SectionCard>
-                        <InfoTitle icon={<UsersRound size={18} color={DS.violet} />} title="Reportes vecinales" />
-                        <Text style={styles.cardBody}>Los comentarios de vecinos ayudan a confirmar si el corte sigue activo.</Text>
+                        <InfoTitle icon={<UsersRound size={18} color={DS.violet} />} title={t('outage.neighborReports')} />
+                        <Text style={styles.cardBody}>{t('outage.neighborReportsBody')}</Text>
                     </SectionCard>
 
                     {FEATURES.WHATSAPP_ANDE_BOT && (
@@ -294,14 +296,14 @@ export function OutageDetail({ id, embedded = false, reloadToken = 0 }: {
                             activeOpacity={0.85}
                             onPress={() => Linking.openURL(`https://wa.me/${ANDE_WHATSAPP_NUMBER.replace('+', '')}`)}
                         >
-                            <Text style={styles.whatsappButtonText}>Reportar a ANDE por WhatsApp</Text>
+                            <Text style={styles.whatsappButtonText}>{t('outage.andeWhatsApp')}</Text>
                         </TouchableOpacity>
                     )}
 
                     <View style={styles.commentsBlock}>
-                        <Text style={styles.commentsTitle}>Comentarios {comments.length > 0 ? `(${comments.length})` : ''}</Text>
+                        <Text style={styles.commentsTitle}>{t('outage.comments')} {comments.length > 0 ? `(${comments.length})` : ''}</Text>
                         {comments.length === 0 ? (
-                            <Text style={styles.emptyText}>Sé el primero en comentar.</Text>
+                            <Text style={styles.emptyText}>{t('outage.beFirst')}</Text>
                         ) : (
                             comments.map((comment, index) => (
                                 <View key={comment.id} style={styles.commentCard}>
@@ -310,7 +312,7 @@ export function OutageDetail({ id, embedded = false, reloadToken = 0 }: {
                                     </View>
                                     <View style={styles.commentContent}>
                                         <View style={styles.commentTop}>
-                                            <Text style={styles.commentName}>Vecino #{formatVecinoId(comment.id)}</Text>
+                                            <Text style={styles.commentName}>{t('outage.neighborNo', { id: formatVecinoId(comment.id) })}</Text>
                                             <Text style={styles.commentTime}>{relativeTime(comment.created_at)}</Text>
                                         </View>
                                         <Text style={styles.commentText}>{comment.text}</Text>
@@ -325,7 +327,7 @@ export function OutageDetail({ id, embedded = false, reloadToken = 0 }: {
             <View style={[styles.inputRow, !embedded && { paddingBottom: 10 + bottomInset }]}>
                 <TextInput
                     style={styles.input}
-                    placeholder="Compartí lo que está pasando..."
+                    placeholder={t('outage.commentPlaceholder')}
                     placeholderTextColor={DS.textMuted}
                     value={commentText}
                     onChangeText={setCommentText}
@@ -365,6 +367,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 
 function MiniMap({ location, color }: { location: { latitude: number; longitude: number } | null; color: string }) {
     const hasLocation = location != null;
+    const { t } = useTranslation();
     const router = useRouter();
     const region = hasLocation
         ? { latitude: location.latitude, longitude: location.longitude, latitudeDelta: 0.015, longitudeDelta: 0.015 }
@@ -405,7 +408,7 @@ function MiniMap({ location, color }: { location: { latitude: number; longitude:
             </MapView>
             <View style={styles.openMapBadge}>
                 <Text style={styles.openMapText}>
-                    {hasLocation ? 'Abrir en Mapa' : 'Ubicación no disponible'}
+                    {hasLocation ? t('outage.openInMap') : t('outage.locationUnavailable')}
                 </Text>
             </View>
         </TouchableOpacity>

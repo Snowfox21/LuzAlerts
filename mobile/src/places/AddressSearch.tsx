@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, TouchableOpacity
 import { MapPin } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 import { FoundAddress, PlaceSuggestion, searchAddress, suggestPlaces } from './places';
+import { useTranslation } from '../i18n';
 
 /** Pausa al escribir antes de pedir sugerencias, para no consultar por cada letra. */
 const SUGGEST_DELAY_MS = 350;
@@ -15,13 +16,16 @@ const MIN_QUERY = 3;
  */
 export function AddressSearch({
     onFound,
-    placeholder = 'Ej: Villa Morra, Asunción',
-    buttonLabel = 'Buscar',
+    placeholder,
+    buttonLabel,
 }: {
     onFound: (place: FoundAddress) => Promise<void> | void;
     placeholder?: string;
     buttonLabel?: string;
 }) {
+    const { t } = useTranslation();
+    placeholder = placeholder ?? t('places.searchPlaceholder');
+    buttonLabel = buttonLabel ?? t('places.search');
     const [query, setQuery] = useState('');
     const [busy, setBusy] = useState(false);
     const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
@@ -62,7 +66,7 @@ export function AddressSearch({
             await onFound(place);
             setQuery('');
         } catch {
-            Alert.alert('Sin conexión', 'No pudimos guardar el lugar. Probá de nuevo.');
+            Alert.alert(t('common.offline'), t('places.saveFailed'));
         } finally {
             setBusy(false);
         }
@@ -76,13 +80,13 @@ export function AddressSearch({
         try {
             const place = await searchAddress(q);
             if (!place) {
-                Alert.alert('No encontrada', 'No encontramos esa dirección en Paraguay. Probá con barrio y ciudad, por ejemplo "Villa Morra, Asunción".');
+                Alert.alert(t('places.notFoundTitle'), t('places.notFoundBody'));
                 return;
             }
             await onFound(place);
             setQuery('');
         } catch {
-            Alert.alert('Sin conexión', 'No pudimos buscar la dirección. Probá de nuevo.');
+            Alert.alert(t('common.offline'), t('places.searchFailed'));
         } finally {
             setBusy(false);
         }
@@ -125,7 +129,7 @@ export function AddressSearch({
                     ))}
                 </View>
             ) : suggesting ? (
-                <Text style={styles.status}>Buscando lugares…</Text>
+                <Text style={styles.status}>{t('places.searching')}</Text>
             ) : null}
         </View>
     );

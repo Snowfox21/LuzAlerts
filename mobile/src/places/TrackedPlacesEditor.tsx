@@ -4,6 +4,7 @@ import { Home, Plus, X } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 import { AddressSearch } from './AddressSearch';
 import { addTrackedPlace, FoundAddress, listTrackedPlaces, MAX_TRACKED_PLACES, removeTrackedPlace, TrackedPlace } from './places';
+import { useTranslation } from '../i18n';
 
 /**
  * "Lugares que seguís": до двух мест вдобавок к своей зоне — дом родителей,
@@ -12,6 +13,7 @@ import { addTrackedPlace, FoundAddress, listTrackedPlaces, MAX_TRACKED_PLACES, r
  * reloadKey — сменить, чтобы перечитать список (после "Eliminar mis datos").
  */
 export function TrackedPlacesEditor({ reloadKey = 0 }: { reloadKey?: number }) {
+    const { t } = useTranslation();
     const [places, setPlaces] = useState<TrackedPlace[]>([]);
     const [loading, setLoading] = useState(true);
     const [adding, setAdding] = useState(false);
@@ -41,7 +43,7 @@ export function TrackedPlacesEditor({ reloadKey = 0 }: { reloadKey?: number }) {
             setName('');
         } catch (err: any) {
             const detail = err?.response?.data?.detail;
-            Alert.alert('Error', typeof detail === 'string' ? detail : 'No se pudo agregar el lugar.');
+            Alert.alert(t('common.error'), typeof detail === 'string' ? detail : t('places.addFailed'));
         }
     };
 
@@ -51,7 +53,7 @@ export function TrackedPlacesEditor({ reloadKey = 0 }: { reloadKey?: number }) {
             await removeTrackedPlace(place.id);
             setPlaces(prev => prev.filter(p => p.id !== place.id));
         } catch {
-            Alert.alert('Error', 'No se pudo quitar el lugar.');
+            Alert.alert(t('common.error'), t('places.removeFailed'));
         } finally {
             setRemovingId(null);
         }
@@ -75,7 +77,7 @@ export function TrackedPlacesEditor({ reloadKey = 0 }: { reloadKey?: number }) {
                                 onPress={() => remove(place)}
                                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                                 accessibilityRole="button"
-                                accessibilityLabel={`Dejar de seguir ${place.label}`}
+                                accessibilityLabel={t('places.unfollow', { place: place.label })}
                             >
                                 <X size={20} color={DS.textMuted} />
                             </TouchableOpacity>
@@ -90,23 +92,23 @@ export function TrackedPlacesEditor({ reloadKey = 0 }: { reloadKey?: number }) {
                         style={styles.nameInput}
                         value={name}
                         onChangeText={setName}
-                        placeholder="Nombre (opcional), ej: Casa de mamá"
+                        placeholder={t('places.namePlaceholder')}
                         placeholderTextColor={DS.textMuted}
                         maxLength={60}
                     />
-                    <AddressSearch onFound={add} buttonLabel="Agregar" />
+                    <AddressSearch onFound={add} buttonLabel={t('places.add')} />
                     <TouchableOpacity onPress={() => { setAdding(false); setName(''); }} style={styles.cancel}>
-                        <Text style={styles.cancelText}>Cancelar</Text>
+                        <Text style={styles.cancelText}>{t('common.cancel')}</Text>
                     </TouchableOpacity>
                 </View>
             ) : canAdd ? (
                 <TouchableOpacity style={styles.addButton} onPress={() => setAdding(true)}>
                     <Plus size={18} color={DS.amber} />
-                    <Text style={styles.addText}>Seguir otro lugar</Text>
+                    <Text style={styles.addText}>{t('places.followAnother')}</Text>
                     <Text style={styles.addCount}>{places.length}/{MAX_TRACKED_PLACES}</Text>
                 </TouchableOpacity>
             ) : (
-                <Text style={styles.limit}>Ya seguís {MAX_TRACKED_PLACES} lugares. Quitá uno para agregar otro.</Text>
+                <Text style={styles.limit}>{t('places.limit', { n: MAX_TRACKED_PLACES })}</Text>
             )}
         </View>
     );

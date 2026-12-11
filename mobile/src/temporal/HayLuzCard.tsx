@@ -6,14 +6,15 @@ import { DS } from '../components/DesignSystem';
 import { parseApiDate } from '../utils/date';
 import { resolveReport } from '../api/reports';
 import { confirmHayLuz, HayLuzReport, POWER_BG, POWER_COLOR } from './api';
+import { t, useTranslation } from '../i18n';
 
 function ago(iso: string | null): string {
     const d = parseApiDate(iso ?? undefined);
     if (!d) return '';
     const min = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
-    if (min < 1) return 'Recién';
-    if (min < 60) return `Hace ${min} min`;
-    return `Hace ${Math.round(min / 60)} h`;
+    if (min < 1) return t('time.recent');
+    if (min < 60) return t('time.minAgo', { n: min });
+    return t('time.hAgo', { n: Math.round(min / 60) });
 }
 
 function hoursLeft(expiresAt: string): number {
@@ -28,6 +29,7 @@ export function HayLuzCard({ report, onChange, onClosed }: {
     onChange: (r: HayLuzReport) => void;
     onClosed: (id: number) => void;
 }) {
+    const { t } = useTranslation();
     const [busy, setBusy] = useState(false);
     const address = [report.street, report.barrio].filter(Boolean).join(', ') || report.city || '';
     const left = hoursLeft(report.expires_at);
@@ -38,12 +40,12 @@ export function HayLuzCard({ report, onChange, onClosed }: {
         setBusy(true);
         try {
             const { status } = await Location.requestForegroundPermissionsAsync();
-            if (status !== 'granted') { Alert.alert('Ubicación', 'Activá la ubicación para confirmar.'); return; }
+            if (status !== 'granted') { Alert.alert(t('common.location'), t('hayLuz.enableLocationConfirm')); return; }
             const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
             onChange(await confirmHayLuz(report.id, pos.coords.latitude, pos.coords.longitude));
         } catch (e) {
             const status = (e as { response?: { status?: number } })?.response?.status;
-            Alert.alert('No se pudo', status === 400 ? 'No podés confirmar tu propio reporte.' : 'Revisá la conexión y probá de nuevo.');
+            Alert.alert(t('common.couldNot'), status === 400 ? t('hayLuz.ownReport') : t('common.checkConnection'));
         } finally {
             setBusy(false);
         }
@@ -56,7 +58,7 @@ export function HayLuzCard({ report, onChange, onClosed }: {
             await resolveReport(report.id);
             onClosed(report.id);
         } catch {
-            Alert.alert('No se pudo', 'Revisá la conexión y probá de nuevo.');
+            Alert.alert(t('common.couldNot'), t('common.checkConnection'));
         } finally {
             setBusy(false);
         }
@@ -65,29 +67,29 @@ export function HayLuzCard({ report, onChange, onClosed }: {
     return (
         <View style={styles.wrap}>
             <View style={styles.chipRow}>
-                <Text style={styles.chip}>HAY LUZ</Text>
-                <Text style={styles.time}>Vecinal · {ago(report.created_at).toLowerCase()}</Text>
+                <Text style={styles.chip}>{t('hayLuz.kicker')}</Text>
+                <Text style={styles.time}>{t('status.neighbor')} · {ago(report.created_at).toLowerCase()}</Text>
             </View>
             <View>
-                <Text style={styles.title}>Acá hay luz</Text>
+                <Text style={styles.title}>{t('hayLuz.title')}</Text>
                 {address ? <Text style={styles.address}>{address}</Text> : null}
             </View>
             {report.comment ? <Text style={styles.comment}>«{report.comment}»</Text> : null}
             <View style={styles.meta}>
                 <Clock3 size={13} color={DS.textMuted} />
                 <Text style={styles.metaText}>
-                    {confirmations > 0 ? `${confirmations} ${confirmations === 1 ? 'vecino lo confirmó' : 'vecinos lo confirmaron'} · ` : ''}
-                    {left <= 1 ? 'se quita en menos de 1 h' : `se quita en ${left} h`} si nadie más lo confirma
+                    {confirmations > 0 ? `${t('hayLuz.confirmed', { count: confirmations })} · ` : ''}
+                    {left <= 1 ? t('hayLuz.expiresSoon') : t('hayLuz.expiresIn', { n: left })}{t('hayLuz.ifNoOneConfirms')}
                 </Text>
             </View>
             <View style={styles.buttons}>
                 {!report.is_mine && (
                     <TouchableOpacity style={[styles.btn, styles.btnYes]} onPress={confirm} disabled={busy} activeOpacity={0.85}>
-                        {busy ? <ActivityIndicator color={DS.ink} /> : <Text style={styles.btnYesText}>Yo también tengo luz</Text>}
+                        {busy ? <ActivityIndicator color={DS.ink} /> : <Text style={styles.btnYesText}>{t('hayLuz.meToo')}</Text>}
                     </TouchableOpacity>
                 )}
                 <TouchableOpacity style={[styles.btn, styles.btnNo]} onPress={close} disabled={busy} activeOpacity={0.85}>
-                    <Text style={styles.btnNoText}>{report.is_mine ? 'Ya no hay luz' : 'Cerrar'}</Text>
+                    <Text style={styles.btnNoText}>{report.is_mine ? t('hayLuz.noLonger') : t('common.close')}</Text>
                 </TouchableOpacity>
             </View>
         </View>

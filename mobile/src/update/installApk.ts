@@ -3,6 +3,7 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import { Linking, Platform } from 'react-native';
 
 import { UpdateManifest } from './manifest';
+import { t } from '../i18n';
 
 /**
  * Скачивание и установка APK.
@@ -35,25 +36,23 @@ export const installErrorCopy = (kind: InstallFailure): { title: string; message
     switch (kind) {
         case 'download':
             return {
-                title: 'No se pudo descargar',
-                message: 'Revisá tu conexión e intentá de nuevo. La descarga pesa unos 110 MB.',
+                title: t('update.err.downloadTitle'),
+                message: t('update.err.downloadBody'),
             };
         case 'checksum':
             return {
-                title: 'Descarga incompleta',
-                message: 'El archivo llegó dañado. Intentá de nuevo con una conexión estable.',
+                title: t('update.err.checksumTitle'),
+                message: t('update.err.checksumBody'),
             };
         case 'permission':
             return {
-                title: 'Falta un permiso',
-                message:
-                    'Android necesita tu permiso para instalar LuzAlerts. ' +
-                    'Activá "Permitir desde esta fuente" y volvé a intentar.',
+                title: t('update.err.permissionTitle'),
+                message: t('update.err.permissionBody'),
             };
         default:
             return {
-                title: 'No se pudo instalar',
-                message: 'Intentá de nuevo en unos segundos.',
+                title: t('update.err.installTitle'),
+                message: t('update.err.installBody'),
             };
     }
 };

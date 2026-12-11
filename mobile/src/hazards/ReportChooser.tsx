@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronRight, Zap, ZapOff } from 'lucide-react-native';
 import { DS } from '../components/DesignSystem';
 import { HAZARD_BG, HAZARD_COLOR } from './api';
+import { useTranslation } from '../i18n';
 
 /** «¿Qué pasa?»: el botón amarillo del mapa ofrece corte o avería. */
 export function ReportChooser({ visible, onClose, onOutage, onHazard }: {
@@ -13,16 +14,17 @@ export function ReportChooser({ visible, onClose, onOutage, onHazard }: {
     onHazard: () => void;
 }) {
     const { bottom } = useSafeAreaInsets();
+    const { t } = useTranslation();
     const options = [
-        { key: 'outage', Icon: ZapOff, color: DS.redLight, bg: 'rgba(239,68,68,0.14)', title: 'Se cortó la luz', sub: 'Avisá a tus vecinos que no tenés luz.', onPress: onOutage },
-        { key: 'hazard', Icon: Zap, color: HAZARD_COLOR, bg: HAZARD_BG, title: 'Veo una avería', sub: 'Cable caído, poste, chispas o un árbol sobre los cables. Con foto.', onPress: onHazard },
+        { key: 'outage', Icon: ZapOff, color: DS.redLight, bg: 'rgba(239,68,68,0.14)', title: t('chooser.outage'), sub: t('chooser.outageSub'), onPress: onOutage },
+        { key: 'hazard', Icon: Zap, color: HAZARD_COLOR, bg: HAZARD_BG, title: t('chooser.hazard'), sub: t('chooser.hazardSub'), onPress: onHazard },
     ];
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Cerrar" />
+            <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
             <View style={[styles.sheet, { paddingBottom: bottom + 20 }]}>
                 <View style={styles.handle} />
-                <Text style={styles.title}>¿Qué pasa?</Text>
+                <Text style={styles.title}>{t('chooser.title')}</Text>
                 {options.map(o => (
                     <TouchableOpacity key={o.key} style={styles.option} onPress={() => { onClose(); o.onPress(); }} activeOpacity={0.85} accessibilityRole="button">
                         <View style={[styles.icon, { backgroundColor: o.bg }]}><o.Icon size={24} color={o.color} /></View>
@@ -33,7 +35,7 @@ export function ReportChooser({ visible, onClose, onOutage, onHazard }: {
                         <ChevronRight size={18} color={DS.textMuted} />
                     </TouchableOpacity>
                 ))}
-                <TouchableOpacity onPress={onClose} style={styles.cancel}><Text style={styles.cancelText}>Cancelar</Text></TouchableOpacity>
+                <TouchableOpacity onPress={onClose} style={styles.cancel}><Text style={styles.cancelText}>{t('common.cancel')}</Text></TouchableOpacity>
             </View>
         </Modal>
     );
