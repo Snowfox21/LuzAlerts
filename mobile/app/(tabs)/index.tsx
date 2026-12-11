@@ -157,6 +157,20 @@ export default function MapScreen() {
         return () => sub.remove();
     }, []);
     const [locationAllowed, setLocationAllowed] = useState(false);
+    // El permiso se puede dar en otra pantalla (p. ej. Reportes) mientras el mapa
+    // sigue montado: al volver a la pestaña o a la app se revisa, sin preguntar.
+    useEffect(() => {
+        if (!isFocused || !appActive || locationAllowed) return;
+        let cancelled = false;
+        Location.getForegroundPermissionsAsync()
+            .then(({ status }) => {
+                if (!cancelled && status === 'granted') setLocationAllowed(true);
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [isFocused, appActive, locationAllowed]);
     const live = useLiveLocation(isFocused && appActive, locationAllowed);
     const liveFix = live.fix && isWithinParaguay(live.fix.latitude, live.fix.longitude) ? live.fix : null;
     // El botón de centrar va en ámbar mientras el mapa está centrado en vos.

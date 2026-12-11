@@ -361,8 +361,19 @@ export const Marker = forwardRef<MapMarker, MarkerProps>(function Marker(
 
     useEffect(() => {
         const element = markerRef.current?.getElement();
-        if (element) element.style.zIndex = zIndex == null ? '' : String(zIndex);
-    }, [host, zIndex]);
+        if (!element || !map) return;
+        if (zIndex != null && zIndex < 0) {
+            // Un z-index negativo en CSS lo mandaría detrás del canvas de MapLibre.
+            // Para quedar debajo de los demás marcadores se pone primero entre
+            // ellos, justo después del canvas, con el orden normal del DOM.
+            element.style.zIndex = '';
+            const canvas = map.getCanvas();
+            const parent = element.parentElement;
+            if (parent && canvas.parentElement === parent) parent.insertBefore(element, canvas.nextSibling);
+        } else {
+            element.style.zIndex = zIndex == null ? '' : String(zIndex);
+        }
+    }, [host, zIndex, map]);
 
     if (!host) return null;
 

@@ -43,7 +43,8 @@ marca.
   60 s, sale gris hasta la primera lectura nueva.
 - Solo ubicación con la app abierta. **No** se pide ubicación en segundo plano.
 - Si en el onboarding dijo «Ahora no», no se pregunta: el punto aparece solo si ya
-  hay permiso. Tocar el botón de centrar sí pregunta, como hoy.
+  hay permiso. Tocar el botón de centrar sí pregunta, como hoy. Si da el permiso
+  en otra pantalla (por ejemplo Reportes), el punto aparece al volver al mapa.
 - Sin permiso, o fuera de Paraguay, no hay punto (fuera de Paraguay el mapa ni
   siquiera llega hasta ahí).
 
