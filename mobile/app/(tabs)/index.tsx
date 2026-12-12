@@ -568,6 +568,9 @@ export default function MapScreen() {
                 style={styles.map}
                 initialRegion={savedRegion}
                 customMapStyle={darkMapStyle}
+                // Sin la barra de Google Maps (cómo llegar / abrir en Maps) que Android
+                // muestra al tocar un marcador y que quedaba pegada tras cerrar la tarjeta.
+                toolbarEnabled={false}
                 loadingEnabled
                 loadingBackgroundColor={DS.bg}
                 loadingIndicatorColor={DS.amber}
