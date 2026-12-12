@@ -397,6 +397,7 @@ function MiniMap({ location, color }: { location: { latitude: number; longitude:
                 zoomEnabled={false}
                 pitchEnabled={false}
                 rotateEnabled={false}
+                toolbarEnabled={false}
                 pointerEvents="none"
             >
                 {hasLocation && (
