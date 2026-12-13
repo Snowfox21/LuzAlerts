@@ -6,7 +6,7 @@ import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
-import { AlertTriangle, ChevronRight, Eye, EyeOff, LocateFixed, Settings, Zap } from 'lucide-react-native';
+import { AlertTriangle, ChevronRight, Eye, EyeOff, Layers, LocateFixed, Settings, Zap } from 'lucide-react-native';
 import { Outage, OutageSource, OutageStatus } from '../../src/api/types';
 import apiClient from '../../src/api/client';
 import { OutageCard } from '../../src/components/OutageCard';
@@ -35,6 +35,17 @@ import { distanceMeters } from '../../src/utils/geo';
 import { useLiveLocation } from '../../src/map/useLiveLocation';
 import { UserLocationMarker } from '../../src/map/UserLocationMarker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { listTrackedPlaces, TrackedPlace } from '../../src/places/places';
+import { PlaceSettings } from '../../src/places/placeSettings';
+import {
+    DEFAULT_DISTRICT_HOURS, DistrictHours, DistrictLevel, DistrictRef, fetchAreaGeo, fetchAreaStats, fetchDistrictAt,
+    getDistrictHours, getDistrictLayer, saveDistrictHours, saveDistrictLayer,
+} from '../../src/districts/api';
+import { DistrictSummary, PlacePoint, useDistrictPages } from '../../src/districts/DistrictSummary';
+import { DistrictLayer } from '../../src/districts/DistrictLayer';
+import { DistrictCard } from '../../src/districts/DistrictCard';
+import { PctLegend } from '../../src/districts/PctLegend';
+import { AreaShape, levelForView, toShapes } from '../../src/districts/geometry';
 import { t, useTranslation } from '../../src/i18n';
 
 // Globo «Una avería cerca tuyo» (docs/design/averia.md, 8): una sola vez.
@@ -142,8 +153,10 @@ export default function MapScreen() {
         setSelectedOutage(null);
         setSelectedHazard(null);
         setSelectedHayLuz(null);
+        setSelectedDistrict(null);
+        districtTapRef.current += 1;
     }, []);
-    const cardKey = selectedOutage ? `o${selectedOutage.id}` : selectedHazard ? `h${selectedHazard.id}` : selectedHayLuz ? `l${selectedHayLuz.id}` : null;
+    const cardKey = selectedOutage ? `o${selectedOutage.id}` : selectedHazard ? `h${selectedHazard.id}` : selectedHayLuz ? `l${selectedHayLuz.id}` : selectedDistrict ? `d${selectedDistrict.id}` : null;
     const cardDrag = useSheetDrag({ onDismiss: closeCard, axis: sideSheet ? 'left' : 'down', resetKey: cardKey });
     // Con una hoja abierta encima, «atrás» es de la hoja.
     const sheetOnTop = chooserOpen || newsOpen || stormOpen || markOpen;
@@ -198,6 +211,36 @@ export default function MapScreen() {
     const [placeLabel, setPlaceLabel] = useState<string | null>(null);
     const [topBarHeight, setTopBarHeight] = useState(0);
     const [summaryHeight, setSummaryHeight] = useState(0);
+
+    // Distritos (docs/design/distritos.md): período elegido y capa de colores, los dos recordados.
+    const [districtHours, setDistrictHours] = useState<DistrictHours>(DEFAULT_DISTRICT_HOURS);
+    const [layerOn, setLayerOn] = useState(false);
+    useEffect(() => {
+        getDistrictHours().then(setDistrictHours).catch(() => {});
+        getDistrictLayer().then(setLayerOn).catch(() => {});
+    }, []);
+    const changeDistrictHours = useCallback((h: DistrictHours) => {
+        setDistrictHours(h);
+        saveDistrictHours(h);
+    }, []);
+    // Lugares que seguís: una página más de la tarjeta de arriba por cada uno.
+    const [trackedPlaces, setTrackedPlaces] = useState<TrackedPlace[]>([]);
+    // Al volver al mapa la tarjeta de arriba vuelve a «Mi zona».
+    const [summaryResetKey, setSummaryResetKey] = useState(0);
+    useFocusEffect(useCallback(() => {
+        setSummaryResetKey(k => k + 1);
+        let alive = true;
+        listTrackedPlaces()
+            .then(list => { if (alive) setTrackedPlaces(list.filter(p => (p as TrackedPlace & PlaceSettings).enabled !== false)); })
+            .catch(() => {});
+        return () => { alive = false; };
+    }, []));
+    // Distrito tocado con la capa prendida (hoja de abajo).
+    const [selectedDistrict, setSelectedDistrict] = useState<DistrictRef | null>(null);
+    const districtTapRef = useRef(0);
+    // Bordes (se bajan una vez por nivel) y % con luz del nivel y período a la vista.
+    const [areaShapes, setAreaShapes] = useState<Record<DistrictLevel, AreaShape[]>>({ district: [], department: [] });
+    const [areaPct, setAreaPct] = useState<{ key: string; pct: Map<number, number> }>({ key: '', pct: new Map() });
 
     const stopRestoreGuard = useCallback(() => {
         if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
@@ -379,6 +422,61 @@ export default function MapScreen() {
         [areaCounts, hazards, userPoint],
     );
 
+    // Tarjeta de arriba por distrito: página 0 = «Mi zona» (o donde estás), después
+    // cada lugar que seguís. Si el punto cae fuera de los distritos, queda «Cerca tuyo».
+    const districtPoints = useMemo<PlacePoint[]>(() => {
+        if (!userPoint) return [];
+        return [
+            { key: 'me', label: t(pointFromGpsRef.current ? 'districts.here' : 'districts.home'), ...userPoint },
+            ...trackedPlaces.map(p => ({
+                key: `p${p.id}`,
+                label: p.label.split(',')[0].trim() || p.label,
+                latitude: p.latitude,
+                longitude: p.longitude,
+            })),
+        ];
+    }, [userPoint, trackedPlaces, t]);
+    const { state: districtState, pages: districtPages } = useDistrictPages(districtPoints, districtHours, dataTick);
+    const districtTag = useCallback(
+        (id: number) => districtPages.find(p => p.district.id === id)?.labels.join(' · ') ?? null,
+        [districtPages],
+    );
+    const openDistrict = useCallback((id: number) => {
+        const tag = districtTag(id);
+        router.push({ pathname: '/district/[id]', params: tag ? { id: String(id), tag } : { id: String(id) } });
+    }, [districtTag, router]);
+
+    // Capa de distritos: con el país entero a la vista van los departamentos.
+    const layerLevel: DistrictLevel = levelForView(savedRegion);
+    useEffect(() => {
+        if (!layerOn || areaShapes[layerLevel].length > 0) return;
+        let alive = true;
+        fetchAreaGeo(layerLevel)
+            .then(c => { if (alive) setAreaShapes(s => ({ ...s, [layerLevel]: toShapes(c.features) })); })
+            .catch(() => {});
+        return () => { alive = false; };
+    }, [layerOn, layerLevel, areaShapes]);
+    const areaPctKey = `${layerLevel}:${districtHours}`;
+    useEffect(() => {
+        if (!layerOn) return;
+        let alive = true;
+        fetchAreaStats(layerLevel, districtHours)
+            .then(items => { if (alive) setAreaPct({ key: areaPctKey, pct: new Map(items.map(i => [i.id, i.pct_powered])) }); })
+            .catch(() => {});
+        return () => { alive = false; };
+    }, [layerOn, layerLevel, districtHours, areaPctKey, dataTick]);
+    // Los números de otro nivel no se pintan (los ids de distritos y departamentos se pisan).
+    const layerPct = useMemo(() => (areaPct.key === areaPctKey ? areaPct.pct : new Map<number, number>()), [areaPct, areaPctKey]);
+    const toggleLayer = () => {
+        const next = !layerOn;
+        setLayerOn(next);
+        saveDistrictLayer(next);
+        if (!next) {
+            setSelectedDistrict(null);
+            districtTapRef.current += 1;
+        }
+    };
+
     // Globo de la primera avería: solo si hay una a menos de NEARBY_RADIUS_M del
     // punto del resumen (GPS o «Mi zona»); una lejana no es «cerca tuyo».
     const tipCheckedRef = useRef(false);
@@ -488,8 +586,11 @@ export default function MapScreen() {
     }, []);
 
 
-    // Debajo de «Cerca tuyo» (o de la barra, si todavía no hay resumen).
-    const zoneBannerTop = topBarHeight + 8 + (nearbyCounts && summaryHeight ? summaryHeight + 8 : 0);
+    // Arriba va la tarjeta del distrito; si el punto no cae en ninguno, «Cerca tuyo».
+    const showDistrictSummary = districtState === 'ready' && districtPages.length > 0;
+    const showNearbySummary = districtState === 'none' && !!nearbyCounts;
+    // Debajo de la tarjeta de arriba (o de la barra, si todavía no hay).
+    const zoneBannerTop = topBarHeight + 8 + ((showDistrictSummary || showNearbySummary) && summaryHeight ? summaryHeight + 8 : 0);
 
     // Franja de zonas: aleja el mapa hasta que se vean todas.
     const showAllZones = () => {
@@ -607,6 +708,14 @@ export default function MapScreen() {
                             .sort((a, b) => (a.radius_m ?? 4000) - (b.radius_m ?? 4000))[0]
                         : undefined;
                     setSelectedHazard(zone ?? null);
+                    // Con la capa prendida, tocar fuera de una zona abre el distrito.
+                    setSelectedDistrict(null);
+                    const tap = ++districtTapRef.current;
+                    if (!zone && layerOn && at) {
+                        fetchDistrictAt(at.latitude, at.longitude)
+                            .then(d => { if (districtTapRef.current === tap) setSelectedDistrict(d); })
+                            .catch(() => {});
+                    }
                 }}
                 zoomEnabled
                 scrollEnabled
@@ -654,6 +763,15 @@ export default function MapScreen() {
                         </Marker>
                     );
                 })}
+                {/* Capa de distritos (docs/design/distritos.md): debajo de todo lo demás. */}
+                {layerOn && (
+                    <DistrictLayer
+                        shapes={areaShapes[layerLevel]}
+                        pct={layerPct}
+                        view={savedRegion}
+                        selectedId={layerLevel === 'district' ? selectedDistrict?.id ?? null : null}
+                    />
+                )}
                 {/* Zonas afectadas (docs/design/averia-fuente-externa.md): círculo
                     rojo casi transparente; el marcador de avería va al centro. */}
                 {zones.map(zone => (
@@ -745,7 +863,19 @@ export default function MapScreen() {
                 </IconButton>
             </View>
 
-            {nearbyCounts && topBarHeight > 0 && (
+            {showDistrictSummary && topBarHeight > 0 && (
+                <DistrictSummary
+                    pages={districtPages}
+                    hours={districtHours}
+                    onHoursChange={changeDistrictHours}
+                    onOpen={openDistrict}
+                    resetKey={summaryResetKey}
+                    onLayout={e => setSummaryHeight(e.nativeEvent.layout.height)}
+                    style={[styles.nearby, { top: topBarHeight + 8 }, sideSheet && styles.nearbyLandscape]}
+                />
+            )}
+
+            {showNearbySummary && nearbyCounts && topBarHeight > 0 && (
                 <NearbySummary
                     place={placeLabel}
                     counts={nearbyCounts}
@@ -779,42 +909,44 @@ export default function MapScreen() {
                 </TouchableOpacity>
             )}
 
-            <View style={[styles.legend, { bottom: tabBarHeight + 20 }]}>
-                <View style={styles.legendItem}>
-                    <LegendIcon color={DS.redLight} />
-                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.active')}</Text>
-                </View>
-                <View style={styles.legendItem}>
-                    <LegendIcon color={DS.amber} />
-                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.planned')}</Text>
-                </View>
-                {/* «Resuelto» es además el filtro de los resueltos */}
-                <TouchableOpacity
-                    activeOpacity={0.75}
-                    onPress={() => setShowResolved(!showResolved)}
-                    style={[styles.legendItem, styles.legendToggle, showResolved && styles.legendToggleOn]}
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: showResolved }}
-                    accessibilityLabel={t('legend.showResolved')}
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                >
-                    <LegendIcon color={DS.greenLight} off={!showResolved} />
-                    <Text style={[styles.legendText, !showResolved && styles.legendTextOff]} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.resolved')}</Text>
-                    {showResolved ? <Eye size={12} color={DS.greenLight} /> : <EyeOff size={12} color={DS.textMuted} />}
-                </TouchableOpacity>
-                <View style={styles.legendItem}>
-                    <LegendIcon color={DS.violetLight} />
-                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.neighbor')}</Text>
-                </View>
-                <View style={styles.legendItem}>
-                    <LegendIcon color={HAZARD_COLOR} hazard />
-                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.hazard')}</Text>
-                </View>
-                {zones.length > 0 && (
+            {layerOn && <PctLegend hours={districtHours} level={layerLevel} style={{ bottom: tabBarHeight + 20 }} />}
+            {!layerOn && (
+                <View style={[styles.legend, { bottom: tabBarHeight + 20 }]}>
                     <View style={styles.legendItem}>
-                        <View style={styles.legendZone} />
-                        <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.affectedZone')}</Text>
+                        <LegendIcon color={DS.redLight} />
+                        <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.active')}</Text>
                     </View>
+                    <View style={styles.legendItem}>
+                        <LegendIcon color={DS.amber} />
+                        <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.planned')}</Text>
+                    </View>
+                    {/* «Resuelto» es además el filtro de los resueltos */}
+                    <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={() => setShowResolved(!showResolved)}
+                        style={[styles.legendItem, styles.legendToggle, showResolved && styles.legendToggleOn]}
+                        accessibilityRole="switch"
+                        accessibilityState={{ checked: showResolved }}
+                        accessibilityLabel={t('legend.showResolved')}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    >
+                        <LegendIcon color={DS.greenLight} off={!showResolved} />
+                        <Text style={[styles.legendText, !showResolved && styles.legendTextOff]} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.resolved')}</Text>
+                        {showResolved ? <Eye size={12} color={DS.greenLight} /> : <EyeOff size={12} color={DS.textMuted} />}
+                    </TouchableOpacity>
+                    <View style={styles.legendItem}>
+                        <LegendIcon color={DS.violetLight} />
+                        <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.neighbor')}</Text>
+                    </View>
+                    <View style={styles.legendItem}>
+                        <LegendIcon color={HAZARD_COLOR} hazard />
+                        <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.hazard')}</Text>
+                    </View>
+                    {zones.length > 0 && (
+                        <View style={styles.legendItem}>
+                            <View style={styles.legendZone} />
+                            <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.affectedZone')}</Text>
+                        </View>
                 )}
                 {powerZones.length > 0 && (
                     <View style={styles.legendItem}>
@@ -828,14 +960,23 @@ export default function MapScreen() {
                     <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.hayLuzNeighbor')}</Text>
                 </View>
             </View>
+            )}
 
             <View
                 style={[
                     styles.fabs,
                     { bottom: tabBarHeight + 24 },
-                    (selectedOutage || selectedHazard || selectedHayLuz) && !sideSheet && { bottom: sheetHeight + 16 },
+                    (selectedOutage || selectedHazard || selectedHayLuz || selectedDistrict) && !sideSheet && { bottom: sheetHeight + 16 },
                 ]}
             >
+                <IconButton
+                    style={layerOn ? { ...styles.locateButton, ...styles.layerButtonOn } : styles.locateButton}
+                    onPress={toggleLayer}
+                    accessibilityLabel={t(layerOn ? 'districts.layerHide' : 'districts.layerShow')}
+                    accessibilityState={{ selected: layerOn }}
+                >
+                    <Layers size={21} color={layerOn ? DS.amber : DS.text} />
+                </IconButton>
                 <IconButton style={styles.locateButton} onPress={centerOnUser}>
                     <LocateFixed size={21} color={centeredOnMe ? DS.amber : DS.text} />
                 </IconButton>
@@ -926,7 +1067,38 @@ export default function MapScreen() {
                 </Animated.View>
             )}
 
-            {hazardTip && !newsOpen && !selectedHazard && !selectedOutage && (
+            {selectedDistrict && !selectedOutage && !selectedHazard && !selectedHayLuz && (
+                <Animated.View
+                    style={[
+                        styles.sheet,
+                        { maxHeight: windowHeight * SHEET_MAX_HEIGHT_RATIO },
+                        sideSheet && [
+                            styles.sideSheet,
+                            { width: Math.min(windowWidth * SIDE_SHEET_WIDTH_RATIO, SIDE_SHEET_MAX_WIDTH) },
+                        ],
+                        cardDrag.translateStyle,
+                    ]}
+                    onLayout={e => {
+                        setSheetHeight(e.nativeEvent.layout.height);
+                        cardDrag.onLayout(e);
+                    }}
+                >
+                    <SheetGrabber panHandlers={cardDrag.panHandlers} onClose={closeCard} />
+                    <ScrollView style={styles.sheetBody} contentContainerStyle={styles.hazardSheetBody} bounces={false}>
+                        <DistrictCard
+                            key={selectedDistrict.id}
+                            district={selectedDistrict}
+                            tag={districtTag(selectedDistrict.id)}
+                            hours={districtHours}
+                            onHoursChange={changeDistrictHours}
+                            onOpenStats={() => openDistrict(selectedDistrict.id)}
+                            onOpenRanking={() => router.push({ pathname: '/district/ranking', params: { highlight: String(selectedDistrict.id) } })}
+                        />
+                    </ScrollView>
+                </Animated.View>
+            )}
+
+            {hazardTip && !newsOpen && !selectedHazard && !selectedOutage && !selectedDistrict && (
                 <View style={[styles.tip, { top: zoneBannerTop + (allZones.length > 0 ? 64 : 0) }]}>
                     <Text style={styles.tipTitle}>{t('map.hazardNearTitle')}</Text>
                     <Text style={styles.tipText}>{t('map.hazardNearBody')}</Text>
@@ -1196,6 +1368,10 @@ const styles = StyleSheet.create({
     locateButton: {
         backgroundColor: DS.surface,
         elevation: 5,
+    },
+    layerButtonOn: {
+        borderWidth: 1,
+        borderColor: 'rgba(251,191,36,0.55)',
     },
     reportButton: {
         minHeight: 56,

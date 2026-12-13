@@ -177,17 +177,16 @@ async def district_stats(db: AsyncSession, district: District, hours: int,
         b_hi = b_lo + timedelta(minutes=bucket_min)
         buckets.append({"start": b_lo, "outage_minutes": round(union_minutes(spans, b_lo, b_hi), 1)})
 
-    barrio_min: dict[str, float] = {}
+    # Barrios con más cortes (los que trae ANDE): cantidad y minutos.
     by_barrio: dict[str, list] = defaultdict(list)
     for i in intervals:
-        if i.barrio:
+        if i.barrio and i.barrio.strip():
             by_barrio[i.barrio.strip()].append((i.start, i.end))
-    for name, sp in by_barrio.items():
-        barrio_min[name] = union_minutes(sp, lo, hi)
-    top_barrios = [
-        {"name": name, "outage_minutes": round(m)}
-        for name, m in sorted(barrio_min.items(), key=lambda kv: -kv[1])[:3] if m > 0
-    ]
+    ranked = sorted(
+        ((name, len(sp), union_minutes(sp, lo, hi)) for name, sp in by_barrio.items()),
+        key=lambda r: (-r[1], -r[2], r[0]),
+    )
+    top_barrios = [{"name": n, "outages": c, "outage_minutes": round(m)} for n, c, m in ranked[:3]]
 
     rep_rows = (await db.execute(
         select(UserReport.kind, func.count())

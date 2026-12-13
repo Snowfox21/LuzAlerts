@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { AccessibilityState, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertTriangle, CalendarClock, CheckCircle2, UsersRound } from 'lucide-react-native';
 import { OutageSource, OutageStatus } from '../api/types';
@@ -123,13 +123,24 @@ export function IconButton({
     children,
     onPress,
     style,
+    accessibilityLabel,
+    accessibilityState,
 }: {
     children: React.ReactNode;
     onPress?: () => void;
     style?: ViewStyle;
+    accessibilityLabel?: string;
+    accessibilityState?: AccessibilityState;
 }) {
     return (
-        <TouchableOpacity activeOpacity={0.75} onPress={onPress} style={[styles.iconButton, style]}>
+        <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={onPress}
+            style={[styles.iconButton, style]}
+            accessibilityRole={accessibilityLabel ? 'button' : undefined}
+            accessibilityLabel={accessibilityLabel}
+            accessibilityState={accessibilityState}
+        >
             {children}
         </TouchableOpacity>
     );

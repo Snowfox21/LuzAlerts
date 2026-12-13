@@ -26,24 +26,29 @@ Decisiones del dueño (13/12/2026):
   OSM falta alguno o hay huecos grandes, se completa con los bordes oficiales del
   INE/DGEEC (geoBoundaries `PRY` ADM2, CC BY 4.0, datos de 2012, 247 distritos) y se
   anota en el script qué distrito salió de dónde.
-- Un script (`scripts/build-districts.py`) baja los bordes, los valida
-  (`ST_MakeValid`), los recorta al contorno del país y genera dos versiones:
-  completa (para ubicar puntos) y simplificada (~50 m de tolerancia, para dibujar).
-  El resultado se versiona en `backend/data/districts.geojson.gz`.
+- La carga la hace `python -m app.districts_import` en el servidor (no se versiona
+  un archivo de bordes): baja OSM por Overpass, arma los polígonos en PostGIS
+  (`ST_BuildArea`, `ST_MakeValid`), completa los distritos que falten con
+  geoBoundaries y guarda dos versiones: completa (para ubicar puntos) y simplificada
+  (~50 m de tolerancia, para dibujar). `source` dice de dónde salió cada distrito.
+  Volver a correrla actualiza por nombre: los `id` y el historial se conservan.
+  También acepta archivos: `python -m app.districts_import file DEP.geojson DIST.geojson`.
 
 ### Tablas nuevas (migración `0016_distritos`)
 
 - `departments`: `id`, `name`, `osm_id`, `geom` (MultiPolygon 4326), `geom_simple`.
 - `districts`: `id`, `department_id`, `name`, `osm_id` (o código DGEEC), `source`
   (`osm` / `dgeec`), `geom`, `geom_simple`, índice GiST en `geom`.
-- `outages.district_id` y `user_reports.district_id` (FK, índice): se completan al
-  guardar con `ST_Contains(districts.geom, location)`; la migración completa los que
-  ya existen. Sin distrito (punto fuera de todo polígono): `NULL`, no cuenta.
+- Los cortes y reportes **no** guardan `district_id`: el distrito se calcula al
+  consultar con `ST_Contains(districts.geom, punto)` (índice GiST). Así, si se
+  vuelven a cargar los bordes, no hay que recalcular nada. Un punto fuera de todo
+  polígono no cuenta.
 - `district_hourly_stats` — **el historial que no se borra**:
   `district_id`, `hour` (inicio de la hora, UTC), `outage_minutes`,
   `outages_started`, `reports_hay_luz`, `reports_sin_luz`. Clave
-  `(district_id, hour)`. Un trabajo del scraper la llena cada hora con la hora
-  anterior (y rellena huecos si el scraper estuvo parado). `cleanup_old_data` **no** la
+  `(district_id, hour)`. Un trabajo del scraper corre a los 5 minutos de cada hora y
+  reescribe las últimas 6 horas (un corte puede cerrarse tarde); si estuvo parado,
+  rellena desde la última hora escrita, y la primera vez, los 30 días que hay. `cleanup_old_data` **no** la
   toca; los cortes y reportes sueltos se siguen borrando a los 30 días como hoy.
 
 ### Cómo se cuenta
@@ -90,7 +95,7 @@ color, así no depende solo del color.
 - `GET /districts/at?lat&lon` → `{id, name, department}` o 404 fuera de todo distrito.
 - `GET /districts/{id}/stats?hours=24` → `{pct_powered, outages, outage_minutes,
   avg_outage_minutes, reports_hay_luz, reports_sin_luz, now: {active, planned, reports,
-  hazards}, buckets: [{start, outage_minutes}], top_barrios: [{name, outages}]}`.
+  hazards}, buckets: [{start, outage_minutes}], top_barrios: [{name, outages, outage_minutes}]}`.
   `buckets`: 12 de 5 min (1 h), 12 de 15 min (3 h), 12 de 30 min (6 h), 12 de 1 h
   (12 h), 24 de 1 h (24 h).
 - `GET /districts/stats?hours=24&level=district|department` → todos con
@@ -149,7 +154,8 @@ padding 10/12, separación 8).
   `--text`; prendido: ícono ámbar y borde `rgba(251,191,36,0.55)`. Se guarda
   (`@luzalerts_district_layer`), **apagada por defecto**.
 - Prendida, el mapa pinta cada zona con la escala de color del período elegido y
-  escribe nombre y `%` en el centro (11 px 700, con contorno oscuro). Con zoom lejano
+  muestra en la leyenda a qué `%` corresponde cada color; nombre y `%` de cada zona
+  salen al tocarla (3.3). Los rótulos sobre el mapa quedan para otra versión. Con zoom lejano
   (menos de 9) se ven **departamentos**; más cerca, **distritos**. En Android se
   dibujan solo los polígonos que entran en la pantalla.
 - Los marcadores de cortes, reportes y averías siguen arriba de la capa.
@@ -168,7 +174,7 @@ blanco de 2,5 px y abre la hoja de abajo, con barra, manija y X como en
 - `Distrito` (19 px 700) + `Departamento` (14 px `--text-mid`) y, si es uno de tus
   lugares, su etiqueta en ámbar (`Mamá`).
 - Píldoras de «ahora», chips de período y las tres cifras, como en la tarjeta de arriba.
-- Botón ámbar `Ver estadísticas` (44 px) → 3.4.
+- Botón ámbar `Ver estadísticas` (44 px) → 3.4, y debajo el enlace `Ver ranking` → 3.5.
 
 ### 3.4 Estadísticas del distrito
 
