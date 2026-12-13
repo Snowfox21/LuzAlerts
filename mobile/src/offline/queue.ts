@@ -132,6 +132,7 @@ const sending = new Set<string>();
 const RETRY_BASE_MS = 2 * 60 * 1000;
 const RETRY_MAX_MS = 30 * 60 * 1000;
 const retryAt = new Map<string, { tries: number; until: number }>();
+const forget = (key: string) => { retryAt.delete(key); confirmedKeys.delete(key); };
 
 /**
  * POST /reports/. Solo si el servidor no conoce el dispositivo (404: se instaló
@@ -155,7 +156,7 @@ async function sendOne(item: QueuedReport): Promise<'sent' | 'rejected' | 'offli
     try {
         const { data } = await postReport(item);
         if (item.kind === 'sin_luz' && typeof data?.id === 'number') await addMyReportId(data.id);
-        retryAt.delete(item.key);
+        forget(item.key);
         return 'sent';
     } catch (error) {
         if (isNetworkError(error)) return 'offline';
@@ -166,6 +167,7 @@ async function sendOne(item: QueuedReport): Promise<'sent' | 'rejected' | 'offli
             retryAt.set(item.key, { tries, until: Date.now() + Math.min(RETRY_BASE_MS * 2 ** (tries - 1), RETRY_MAX_MS) });
             return 'later';
         }
+        forget(item.key);
         return 'rejected';
     } finally {
         sending.delete(item.key);
@@ -192,9 +194,10 @@ export function flushQueue(now = Date.now()): Promise<FlushResult> {
         const items = await queuedReports(now);
         if (items.length === 0) return result;
         for (const item of items) {
-            if (now - item.createdAt >= ASK_AFTER_MS) { result.toConfirm.push(item); continue; }
-            // Un 429 o 5xx reciente: todavía no le toca.
+            // Un 429 o 5xx reciente: todavía no le toca, ni para preguntar.
             if ((retryAt.get(item.key)?.until ?? 0) > now) continue;
+            // De más de 2 h: se pregunta, salvo que la persona ya haya dicho «Sí, mandarlo».
+            if (now - item.createdAt >= ASK_AFTER_MS && !confirmedKeys.has(item.key)) { result.toConfirm.push(item); continue; }
             const r = await sendOne(item);
             if (r === 'offline') { result.offline = true; break; }
             if (r === 'sent') result.sent.push(item);
@@ -209,8 +212,18 @@ export function flushQueue(now = Date.now()): Promise<FlushResult> {
     return flushing;
 }
 
-/** La persona dijo «Sí, mandarlo» a uno viejo. */
-export async function sendConfirmed(item: QueuedReport): Promise<'sent' | 'offline' | 'failed' | 'busy'> {
+// Viejos a los que la persona ya dijo «Sí, mandarlo»: si el servidor pidió esperar,
+// se mandan solos después, sin volver a preguntar.
+const confirmedKeys = new Set<string>();
+
+/**
+ * La persona dijo «Sí, mandarlo» a uno viejo. Si el servidor pidió esperar
+ * (429 o 5xx hace poco), no se llama ahora: queda para el próximo intento,
+ * que lo manda solo cuando le toque.
+ */
+export async function sendConfirmed(item: QueuedReport, now = Date.now()): Promise<'sent' | 'offline' | 'failed' | 'busy'> {
+    confirmedKeys.add(item.key);
+    if ((retryAt.get(item.key)?.until ?? 0) > now) return 'failed';
     const r = await sendOne(item);
     if (r === 'sent' || r === 'rejected') await removeQueued(item.key);
     return r === 'sent' ? 'sent' : r === 'offline' ? 'offline' : r === 'busy' ? 'busy' : 'failed';

@@ -38,7 +38,8 @@ canvas de Claude Design, página «App · Envío sin conexión»; aprobado por e
 - Al abrir el mapa, al volver a la app y cada minuto mientras haya algo guardado.
 - Uno por uno, en orden. Si uno falla por señal, se corta y se prueba después.
 - Si el servidor lo rechaza con un 4xx (que no sea 429), se borra: no va a pasar nunca. 429 o
-  5xx: queda, y se vuelve a probar cada vez más espaciado (2, 4, 8… hasta 30 min).
+  5xx: queda, y se vuelve a probar cada vez más espaciado (2, 4, 8… hasta 30 min). Mientras
+  espera no se pregunta nada; si la persona ya dijo «Sí, mandarlo», sale solo cuando le toca.
 - El dispositivo se registra (`POST /users/`) solo si `/reports/` contesta 404 porque no lo
   conoce; así un aviso que espera no gasta el límite de `/users/` en cada intento.
 - Al mandarse un «Sin luz», queda como reporte propio (`addMyReportId`), igual que siempre.
