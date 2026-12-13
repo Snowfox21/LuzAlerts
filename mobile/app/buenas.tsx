@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -71,12 +71,16 @@ export default function GoodNewsScreen() {
     const [refreshing, setRefreshing] = useState(false);
     const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/list'));
 
+    // La pestaña elegida ahora: una respuesta de la pestaña anterior que llega tarde no pisa la lista.
+    const current = useRef<GoodNewsHours>(hours);
+    current.current = hours;
+
     const load = useCallback((h: GoodNewsHours) => {
         setFailed(false);
         return fetchGoodNews(h)
-            .then(res => { if (res.hours === h) setItems(res.items); })
-            .catch(() => setFailed(true))
-            .finally(() => setRefreshing(false));
+            .then(res => { if (current.current === h) setItems(res.items); })
+            .catch(() => { if (current.current === h) setFailed(true); })
+            .finally(() => { if (current.current === h) setRefreshing(false); });
     }, []);
 
     useEffect(() => {

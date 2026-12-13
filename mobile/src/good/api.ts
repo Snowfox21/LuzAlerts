@@ -30,5 +30,6 @@ export async function fetchGoodNews(hours: GoodNewsHours): Promise<GoodNews> {
 
 /** Lugares distintos con buenas noticias (para «Volvió la luz en N lugares»). */
 export function placesCount(items: GoodNewsItem[]): number {
-    return new Set(items.map(i => (i.place || i.city || `${i.kind}:${i.at}`).toLowerCase())).size;
+    // Barrio y ciudad juntos: «Centro» de Luque y de Asunción son dos lugares.
+    return new Set(items.map(i => (i.place ? `${i.place}|${i.city ?? ''}` : i.city || `${i.kind}:${i.at}`).toLowerCase())).size;
 }

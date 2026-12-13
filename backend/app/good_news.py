@@ -48,16 +48,18 @@ async def good_news(db: AsyncSession, hours: int, now: datetime | None = None) -
         })
 
     # 2. Vecinos que marcaron «hay luz», juntos por barrio (o ciudad).
+    # Por barrio y ciudad: «Centro» de Luque y «Centro» de Asunción son dos lugares.
     place = func.coalesce(func.nullif(func.trim(UserReport.barrio), ""), UserReport.city)
+    city_col = func.coalesce(UserReport.city, "")
     rows = (await db.execute(
-        select(place, func.max(UserReport.city), func.count(), func.max(UserReport.created_at),
+        select(place, city_col, func.count(), func.max(UserReport.created_at),
                func.avg(UserReport.latitude), func.avg(UserReport.longitude))
         .where(UserReport.kind == "hay_luz", UserReport.created_at >= lo, UserReport.created_at <= now)
-        .group_by(place)
+        .group_by(place, city_col)
     )).all()
     for name, city, count, at, lat, lon in rows:
         items.append({
-            "kind": "hay_luz", "place": name, "city": city if city != name else None,
+            "kind": "hay_luz", "place": name, "city": city if city and city != name else None,
             "count": int(count), "minutes": None, "at": at, "latitude": lat, "longitude": lon,
         })
 

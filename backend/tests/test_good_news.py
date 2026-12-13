@@ -36,6 +36,10 @@ async def test_good_news_feed(db, client, normal_user):
         made.append(UserReport(user_id=normal_user.id, latitude=-25.3, longitude=-57.6, kind=kind,
                                barrio="Villa Morra", city="Asunción",
                                location=WKTElement("POINT(-57.6 -25.3)", srid=4326)))
+    # Mismo nombre de barrio en otra ciudad: es otro lugar.
+    made.append(UserReport(user_id=normal_user.id, latitude=-25.26, longitude=-57.49, kind="hay_luz",
+                           barrio="Villa Morra", city="Luque",
+                           location=WKTElement("POINT(-57.49 -25.26)", srid=4326)))
     db.add_all(made)
     await db.commit()
     try:
@@ -45,6 +49,8 @@ async def test_good_news_feed(db, client, normal_user):
         got = [(i["kind"], i["place"], i["count"], i["minutes"]) for i in items]
         assert ("restored", "Sajonia", 1, 135) in got
         assert ("hay_luz", "Villa Morra", 2, None) in got
+        luque = [i for i in items if i["kind"] == "hay_luz" and i["city"] == "Luque"]
+        assert [(i["place"], i["count"], i["longitude"]) for i in luque] == [("Villa Morra", 1, -57.49)]
         assert ("power_zone", "Luque", 1, None) in got
         assert all(i["place"] not in ("Centro", "Obrero") for i in items)
         assert items[0]["at"] >= items[-1]["at"]
