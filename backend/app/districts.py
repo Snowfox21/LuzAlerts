@@ -190,6 +190,18 @@ async def district_stats(db: AsyncSession, district: District, hours: int,
     )
     top_barrios = [{"name": n, "outages": c, "outage_minutes": round(m)} for n, c, m in ranked[:3]]
 
+    # Lo bueno del período (docs/design/buenas-noticias.md): barrios donde se
+    # cerró un corte y cuánto mejoró frente al período anterior del mismo largo.
+    restored: list[str] = []
+    for i in sorted((i for i in intervals if i.finished and i.barrio and i.barrio.strip()),
+                    key=lambda i: i.end, reverse=True):
+        name = i.barrio.strip()
+        if name not in restored:
+            restored.append(name)
+    prev_lo = lo - timedelta(hours=hours)
+    prev = (await _intervals_by_area(db, District, prev_lo, lo, now, district.id)).get(district.id, [])
+    prev_pct = pct_powered(union_minutes([(i.start, i.end) for i in prev], prev_lo, lo), window_min)
+
     rep_rows = (await db.execute(
         select(UserReport.kind, func.count())
         .select_from(UserReport)
@@ -211,6 +223,10 @@ async def district_stats(db: AsyncSession, district: District, hours: int,
         "now": await now_counts(db, district.id, now),
         "buckets": buckets,
         "top_barrios": top_barrios,
+        "good": {
+            "restored_barrios": restored[:3],
+            "pct_change": round(pct_powered(outage_min, window_min) - prev_pct, 1),
+        },
     }
 
 

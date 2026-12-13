@@ -37,6 +37,8 @@ export interface DistrictStats extends DistrictRef {
     now: DistrictNow;
     buckets: { start: string; outage_minutes: number }[];
     top_barrios: { name: string; outages: number; outage_minutes: number }[];
+    /** Lo bueno del período (docs/design/buenas-noticias.md); falta en un servidor viejo. */
+    good?: { restored_barrios: string[]; pct_change: number };
 }
 
 export interface AreaStat {

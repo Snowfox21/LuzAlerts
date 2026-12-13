@@ -57,6 +57,10 @@ luzalerts.lat {
     handle /districts* {
         reverse_proxy backend:8000
     }
+    # Buenas noticias: dónde volvió la luz (docs/design/buenas-noticias.md).
+    handle /good-news* {
+        reverse_proxy backend:8000
+    }
     # La moderación en la compu es la misma pantalla de la PWA.
     redir /admin /app/moderacion 302
 
