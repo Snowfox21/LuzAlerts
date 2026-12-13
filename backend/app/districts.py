@@ -249,6 +249,10 @@ _ALL_CACHE: dict[tuple[str, int], tuple[float, list[dict]]] = {}
 ALL_CACHE_SECONDS = 300
 
 
+# Menos avisos de vecinos que esto, y ningún corte de ANDE → «pocos datos».
+LOW_DATA_REPORTS = 3
+
+
 async def all_stats(db: AsyncSession, level: str, hours: int,
                     now: datetime | None = None, use_cache: bool = True) -> list[dict]:
     key = (level, hours)
@@ -265,14 +269,27 @@ async def all_stats(db: AsyncSession, level: str, hours: int,
         )).all()
     else:
         rows = (await db.execute(select(Department.id, Department.name, Department.id, Department.name))).all()
+    # Avisos de vecinos (sin luz y hay luz) por zona en la ventana.
+    report_counts = dict((await db.execute(
+        select(model.id, func.count())
+        .select_from(UserReport)
+        .join(model, func.ST_Contains(model.geom, UserReport.location))
+        .where(UserReport.created_at >= lo, UserReport.created_at < hi)
+        .group_by(model.id)
+    )).all())
     out = []
     for aid, name, dep_id, dep_name in rows:
         iv = intervals.get(aid, [])
         minutes = union_minutes([(i.start, i.end) for i in iv], lo, hi)
+        reports = int(report_counts.get(aid, 0))
         out.append({
             "id": aid, "name": name, "department_id": dep_id, "department": dep_name,
             "pct_powered": pct_powered(minutes, hours * 60),
             "outages": len(iv), "outage_minutes": round(minutes),
+            "reports": reports,
+            # Sin cortes de ANDE y con menos de LOW_DATA_REPORTS avisos, el 100 %
+            # no dice nada: la app lo pinta gris («pocos datos», frescura.md).
+            "low_data": len(iv) == 0 and reports < LOW_DATA_REPORTS,
         })
     out.sort(key=lambda r: (-r["pct_powered"], r["outages"], r["name"]))
     _ALL_CACHE[key] = (time.monotonic(), out)

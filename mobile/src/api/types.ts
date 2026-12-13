@@ -29,4 +29,7 @@ export interface Outage {
     longitude?: number;
     /** Публичная ссылка для WhatsApp: https://luzalerts.lat/o/{id} (у меток — /r/{code}). */
     share_url?: string | null;
+    /** Solo avisos de vecinos: última confirmación y cuándo se quita (docs/design/frescura.md). */
+    last_confirmed_at?: string | null;
+    expires_at?: string | null;
 }

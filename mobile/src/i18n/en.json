@@ -676,7 +676,8 @@
       "p99": "99 % or more",
       "p95": "95–99 %",
       "p85": "85–95 %",
-      "p0": "Under 85 %"
+      "p0": "Under 85 %",
+      "lowData": "Not enough data"
     },
     "screenTitle": "District",
     "now": "Now",
@@ -742,5 +743,11 @@
     "note": "Nationwide numbers stored in the app: you can see them even without internet.",
     "callA11y": "Call {{name}}, {{number}}",
     "writeA11y": "Message {{name}}, {{number}}"
+  },
+  "freshness": {
+    "lastReport": "Last report",
+    "removesIn": "Removed in {{n}} h unless someone else confirms it.",
+    "removesSoon": "Removed in less than 1 h unless someone else confirms it.",
+    "maybeBack": "Power may already be back."
   }
 }
