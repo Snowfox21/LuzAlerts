@@ -152,6 +152,21 @@ async def run_report_reminders():
         logger.error(f"Error retrying feedback mail: {e}", exc_info=True)
 
 
+async def run_district_stats():
+    """Historia por hora de cada distrito (docs/design/distritos.md). Se guarda
+    para siempre: cleanup_old_data no toca district_hourly_stats."""
+    from app.database import AsyncSessionLocal
+    from app.districts import has_districts, write_hourly_stats
+    try:
+        async with AsyncSessionLocal() as session:
+            if not await has_districts(session):
+                return  # todavía no se cargaron los bordes (python -m app.districts_import)
+            rows = await write_hourly_stats(session)
+        logger.info(f"Historia por distrito: {rows} filas escritas")
+    except Exception as e:
+        logger.error(f"Error writing district stats: {e}", exc_info=True)
+
+
 async def main():
     logger.info("Initializing Scraper Scheduler...")
     
@@ -171,6 +186,11 @@ async def main():
         run_report_reminders, 'interval', minutes=REMINDER_INTERVAL_MINUTES,
         next_run_time=datetime.now(), max_instances=1, coalesce=True,
         misfire_grace_time=None,
+    )
+    # A los 5 minutos de cada hora: la hora anterior ya está completa.
+    scheduler.add_job(
+        run_district_stats, 'cron', minute=5,
+        max_instances=1, coalesce=True, misfire_grace_time=None,
     )
     scheduler.start()
     

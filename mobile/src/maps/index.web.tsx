@@ -474,3 +474,67 @@ export function Circle({ center, radius, fillColor = 'rgba(0,0,0,0.1)', strokeCo
 
     return null;
 }
+
+interface FeatureLayerProps {
+    /** Polígonos con properties.fill, properties.stroke y properties.width. */
+    data: { type: 'FeatureCollection'; features: object[] };
+}
+
+let featureLayerSeq = 0;
+
+/**
+ * Solo web: muchos polígonos en una sola fuente y dos capas (relleno y borde).
+ * La usa la capa de distritos (src/districts/DistrictLayer.web.tsx); con un
+ * Circle por polígono MapLibre se arrastraba con 263 fuentes.
+ */
+export function FeatureLayer({ data }: FeatureLayerProps) {
+    const map = useContext(MapContext);
+    const idRef = useRef(`luz-features-${++featureLayerSeq}`);
+
+    useEffect(() => {
+        if (!map) return;
+        const id = idRef.current;
+        const add = () => {
+            try {
+                const src = map.getSource(id) as GeoJSONSource | undefined;
+                if (src) src.setData(data as never);
+                else map.addSource(id, { type: 'geojson', data: data as never });
+                if (!map.getLayer(`${id}-fill`)) {
+                    map.addLayer({ id: `${id}-fill`, type: 'fill', source: id, paint: { 'fill-color': ['get', 'fill'] } });
+                }
+                if (!map.getLayer(`${id}-line`)) {
+                    map.addLayer({
+                        id: `${id}-line`, type: 'line', source: id,
+                        paint: { 'line-color': ['get', 'stroke'], 'line-width': ['get', 'width'] },
+                    });
+                }
+                return true;
+            } catch {
+                return false; // el estilo todavía no está listo
+            }
+        };
+        const onStyle = () => {
+            if (!add()) return;
+            map.off('styledata', onStyle);
+            map.off('idle', onStyle);
+        };
+        if (!add()) { map.on('styledata', onStyle); map.on('idle', onStyle); }
+        return () => {
+            map.off('styledata', onStyle);
+            map.off('idle', onStyle);
+        };
+    }, [map, data]);
+
+    // Se quita del mapa solo al desmontar, no en cada cambio de datos.
+    useEffect(() => () => {
+        if (!map) return;
+        const id = idRef.current;
+        try {
+            if (map.getLayer(`${id}-line`)) map.removeLayer(`${id}-line`);
+            if (map.getLayer(`${id}-fill`)) map.removeLayer(`${id}-fill`);
+            if (map.getSource(id)) map.removeSource(id);
+        } catch { /* el mapa ya se desmontó */ }
+    }, [map]);
+
+    return null;
+}
