@@ -151,7 +151,8 @@ function Page({ p, width, hours, onHoursChange, onOpen }: {
     onOpen: (id: number) => void;
 }) {
     const { t } = useTranslation();
-    const s = p.stats;
+    // Mientras llegan los del período nuevo, no se muestran los del anterior.
+    const s = p.stats && p.stats.hours === hours ? p.stats : null;
     const name = `${p.district.name}, ${p.district.department.name}`;
     return (
         <View style={{ width, gap: 8 }}>
