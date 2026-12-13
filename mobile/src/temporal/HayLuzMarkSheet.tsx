@@ -8,7 +8,8 @@ import { DS } from '../components/DesignSystem';
 import { isWithinParaguay } from '../utils/homeZone';
 import { reverseGeocode } from '../utils/reverseGeocode';
 import { PowerMarkerIcon } from './PowerMarker';
-import { HayLuzReport, markHayLuz, POWER_COLOR } from './api';
+import { HayLuzReport, hayLuzPayload, markHayLuz, POWER_COLOR } from './api';
+import { enqueueReport, isNetworkError } from '../offline/queue';
 import { useTranslation } from '../i18n';
 
 /** «¿Tenés luz acá?»: marca la ubicación actual como «acá hay luz». */
@@ -48,11 +49,25 @@ export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
     const submit = async () => {
         if (!point || busy) return;
         setBusy(true);
+        const payload = await hayLuzPayload(point.latitude, point.longitude, comment);
         try {
-            const r = await markHayLuz(point.latitude, point.longitude, comment);
+            const r = await markHayLuz(payload);
             onMarked(r);
             onClose();
         } catch (e) {
+            // Sin señal: se guarda y se manda solo (docs/design/envio-sin-conexion.md).
+            // Mismo client_ref: si el servidor lo llegó a crear, el reintento no lo duplica.
+            if (isNetworkError(e)) {
+                try {
+                    await enqueueReport('hay_luz', payload, address);
+                } catch {
+                    Alert.alert(t('offline.notSavedTitle'), t('offline.notSavedBody'));
+                    return;
+                }
+                onClose();
+                Alert.alert(t('offline.savedTitle'), t('offline.savedBodyHayLuz'));
+                return;
+            }
             const status = (e as { response?: { status?: number } })?.response?.status;
             Alert.alert(t('common.couldNot'), status === 429 ? t('hayLuz.tooMany') : t('common.checkConnection'));
         } finally {
