@@ -5,6 +5,8 @@ import { Outage, OutageSource, OutageStatus } from '../api/types';
 import { DS, StatusChip } from './DesignSystem';
 import { parseApiLocalDate, relativeTime } from '../utils/date';
 import { dateLocale, t, useTranslation } from '../i18n';
+import { formatDuration } from '../districts/format';
+import { freshness, lastReportInfo } from '../map/freshness';
 
 interface Props {
     outage: Outage;
@@ -12,6 +14,8 @@ interface Props {
     compact?: boolean;
     /** Tarjeta abierta en el panel de detalle (tablet). */
     selected?: boolean;
+    /** Aviso de vecinos en la hoja del mapa: cuándo fue el último aviso y cuándo se quita. */
+    showFreshness?: boolean;
 }
 
 function formatTime(value?: string) {
@@ -34,7 +38,7 @@ function formatTime(value?: string) {
 // palabras por línea, y dos líneas cortarían justo ese dato.
 const TITLE_BASE_LINES = 2;
 
-export const OutageCard = ({ outage, onPress, compact = false, selected = false }: Props) => {
+export const OutageCard = ({ outage, onPress, compact = false, selected = false, showFreshness = false }: Props) => {
     const { fontScale } = useWindowDimensions();
     const { t } = useTranslation();
     const titleLines = Math.ceil(TITLE_BASE_LINES * Math.max(fontScale, 1));
@@ -61,6 +65,8 @@ export const OutageCard = ({ outage, onPress, compact = false, selected = false 
             <Text style={styles.subtitle} numberOfLines={1}>
                 {outage.barrio || t('outage.zoneUnknown')}
             </Text>
+
+            {isCrowd && showFreshness && <FreshnessRow outage={outage} />}
 
             <View style={styles.metaRow}>
                 {outage.scheduled_start || outage.scheduled_end ? (
@@ -89,7 +95,46 @@ export const OutageCard = ({ outage, onPress, compact = false, selected = false 
     );
 };
 
+/** «Último aviso: hace 9 h» y cuánto falta para que se quite (docs/design/frescura.md). */
+function FreshnessRow({ outage }: { outage: Outage }) {
+    const { t } = useTranslation();
+    const info = lastReportInfo(outage.last_confirmed_at, outage.created_at, outage.expires_at);
+    if (!info) return null;
+    const old = freshness(outage.last_confirmed_at, outage.created_at) === 'old';
+    return (
+        <View style={styles.fresh}>
+            <View style={styles.freshTop}>
+                <Text style={styles.freshLabel}>{t('freshness.lastReport')}</Text>
+                <Text style={styles.freshValue}>
+                    {info.minutesAgo < 1 ? t('time.recent') : t('districts.ago', { time: formatDuration(info.minutesAgo) })}
+                </Text>
+            </View>
+            <View style={styles.freshTrack}>
+                <View style={[styles.freshFill, { width: `${Math.round(info.used * 100)}%`, opacity: old ? 0.6 : 1 }]} />
+            </View>
+            <Text style={styles.freshNote}>
+                {info.hoursLeft <= 1 ? t('freshness.removesSoon') : t('freshness.removesIn', { n: info.hoursLeft })}
+                {old ? ` ${t('freshness.maybeBack')}` : ''}
+            </Text>
+        </View>
+    );
+}
+
 const styles = StyleSheet.create({
+    fresh: {
+        backgroundColor: DS.bg,
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        gap: 6,
+        marginTop: 2,
+    },
+    freshTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+    freshLabel: { color: DS.textMid, fontSize: 13 },
+    freshValue: { color: DS.text, fontSize: 13, fontWeight: '700' },
+    freshTrack: { height: 6, borderRadius: 3, backgroundColor: DS.border, overflow: 'hidden' },
+    freshFill: { height: 6, borderRadius: 3, backgroundColor: DS.violetLight },
+    freshNote: { color: DS.textMuted, fontSize: 12 },
     card: {
         backgroundColor: DS.surface,
         borderRadius: 12,

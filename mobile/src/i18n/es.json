@@ -678,7 +678,8 @@
       "p99": "99 % o más",
       "p95": "95–99 %",
       "p85": "85–95 %",
-      "p0": "Menos de 85 %"
+      "p0": "Menos de 85 %",
+      "lowData": "Pocos datos"
     },
     "screenTitle": "Distrito",
     "now": "Ahora",
@@ -744,5 +745,11 @@
     "note": "Números nacionales, guardados en la app: se ven aunque no tengas internet.",
     "callA11y": "Llamar a {{name}}, {{number}}",
     "writeA11y": "Escribir a {{name}}, {{number}}"
+  },
+  "freshness": {
+    "lastReport": "Último aviso",
+    "removesIn": "Se quita en {{n}} h si nadie más lo confirma.",
+    "removesSoon": "Se quita en menos de 1 h si nadie más lo confirma.",
+    "maybeBack": "Puede que ya haya vuelto la luz."
   }
 }
