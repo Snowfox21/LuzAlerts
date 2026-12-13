@@ -27,10 +27,11 @@ export default function DistrictScreen() {
     useFocusEffect(useCallback(() => {
         getDistrictHours().then(h => setHours(prev => (prev === h ? prev : h))).catch(() => {});
     }, []));
-    // Mientras la pantalla está a la vista, «Ahora» y las cifras se recargan al volver
-    // a la app y cada 5 minutos, como el mapa: un corte que terminó no queda como actual.
+    // Al volver a la pantalla o a la app, y cada 5 minutos, «Ahora» y las cifras se
+    // recargan, como el mapa: un corte que terminó no queda como actual.
     useFocusEffect(useCallback(() => {
         const refresh = () => setTick(x => x + 1);
+        refresh();
         const interval = setInterval(refresh, 5 * 60 * 1000);
         const sub = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
         return () => { clearInterval(interval); sub.remove(); };

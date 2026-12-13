@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View,
+    ActivityIndicator, AppState, FlatList, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Check, ChevronDown } from 'lucide-react-native';
@@ -27,25 +27,35 @@ export default function DistrictRankingScreen() {
     const [mode, setMode] = useState<Mode>('best');
     const [depId, setDepId] = useState<number | null>(null);
     const [picking, setPicking] = useState(false);
-    const [items, setItems] = useState<AreaStat[] | null>(null);
+    // La lista recuerda su período: la de otro período no se muestra con los chips nuevos,
+    // y la recarga del mismo período no borra lo que ya está en pantalla.
+    const [loaded, setLoaded] = useState<{ hours: DistrictHours; list: AreaStat[] } | null>(null);
     const [failed, setFailed] = useState(false);
+    const [tick, setTick] = useState(0);
+    const items = loaded && loaded.hours === hours ? loaded.list : null;
     const [tags, setTags] = useState<Map<number, string>>(new Map());
 
     // El período se puede cambiar en Estadísticas: al volver se relee.
     useFocusEffect(useCallback(() => {
         getDistrictHours().then(h => setHours(prev => (prev === h ? prev : h))).catch(() => {});
     }, []));
+    // Al volver a la pantalla o a la app, y cada 5 minutos, las cifras se recargan.
+    useFocusEffect(useCallback(() => {
+        const refresh = () => setTick(x => x + 1);
+        refresh();
+        const interval = setInterval(refresh, 5 * 60 * 1000);
+        const sub = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+        return () => { clearInterval(interval); sub.remove(); };
+    }, []));
     useEffect(() => {
         if (hours == null) return;
         let alive = true;
         setFailed(false);
-        // Los números del período anterior no se muestran con los chips del nuevo.
-        setItems(null);
         fetchAreaStats('district', hours)
-            .then(list => { if (alive) setItems(list); })
+            .then(list => { if (alive) setLoaded({ hours, list }); })
             .catch(() => { if (alive) setFailed(true); });
         return () => { alive = false; };
-    }, [hours]);
+    }, [hours, tick]);
 
     // Tus lugares se marcan en la lista: «Mi zona» y los que seguís.
     useEffect(() => {
