@@ -42,6 +42,7 @@ Tres archivos, armados con lo de ahora (se reusan 2 min) y con `Access-Control-A
 | Mapa de distritos | `/informe/distritos.geojson` | los bordes simplificados con las mismas columnas que distritos.csv |
 
 - CSV en UTF-8 con BOM (Excel abre bien los acentos); `si`/`no` para los valores lógicos.
+- Un texto que empieza con `=`, `+`, `-`, `@` o un tabulador sale con un apóstrofo adelante, para que Excel no lo tome como fórmula (el barrio lo escribe cualquiera).
 - **Sin datos personales.** De los avisos de vecinos salen solo el tipo, las horas, el barrio y
   el distrito. Nunca el autor, la calle, el número de casa ni el comentario. Las coordenadas van
   en una grilla de 0,005° (unos 500 m), también las de los cortes de ANDE.

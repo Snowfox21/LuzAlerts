@@ -81,3 +81,8 @@ async def test_summary_and_downloads(db, client, districts, normal_user):  # noq
             await db.delete(m)
         await db.commit()
         press.clear_cache()
+
+
+def test_csv_neutraliza_formulas():
+    out = press.to_csv(["a", "b", "c"], [{"a": "=1+1", "b": -3.5, "c": "@x"}]).decode()
+    assert "'=1+1" in out and "'@x" in out and "-3.5" in out

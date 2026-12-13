@@ -201,6 +201,23 @@ async def district_rows(db: AsyncSession, now: datetime | None = None) -> list[d
     return out
 
 
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _cell(v):
+    """Texto para una celda. Lo que escribe la gente (barrio, distrito) puede
+    empezar con = o +, y Excel lo tomaría como fórmula: le ponemos un apóstrofo."""
+    if v is True:
+        return "si"
+    if v is False:
+        return "no"
+    if v is None:
+        return ""
+    if isinstance(v, str) and v.startswith(_FORMULA_START):
+        return "'" + v
+    return v
+
+
 def to_csv(columns: list[str], rows: list[dict]) -> bytes:
     buf = io.StringIO()
     # BOM: Excel abre bien los acentos.
@@ -208,8 +225,7 @@ def to_csv(columns: list[str], rows: list[dict]) -> bytes:
     w = csv.DictWriter(buf, fieldnames=columns, lineterminator="\n")
     w.writeheader()
     for r in rows:
-        w.writerow({k: ("si" if v is True else "no" if v is False else ("" if v is None else v))
-                    for k, v in r.items()})
+        w.writerow({k: _cell(v) for k, v in r.items()})
     return buf.getvalue().encode()
 
 
