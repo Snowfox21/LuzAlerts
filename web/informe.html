@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Informe y datos abiertos — LuzAlerts</title>
+  <meta name="description" content="Cortes de luz en Paraguay, ahora: números al día, por departamento y por distrito, y datos abiertos para prensa e investigadores.">
+  <meta property="og:title" content="Cortes de luz en Paraguay, ahora — LuzAlerts">
+  <meta property="og:description" content="Números al día y datos abiertos para prensa e investigadores.">
+  <meta property="og:url" content="https://luzalerts.lat/informe">
+  <meta property="og:locale" content="es_PY">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --amber:       #FBBF24;
+      --amber-hover: #F59E0B;
+      --dark:        #0F172A;
+      --dark-2:      #1E293B;
+      --light:       #FFFFFF;
+      --surface:     #F8FAFC;
+      --text-body:   #1F2937;
+      --text-muted:  #64748B;
+      --text-faint:  #94A3B8;
+      --text-light:  #CBD5E1;
+      --border:      #E2E8F0;
+      --font:        'Inter', system-ui, -apple-system, sans-serif;
+      --radius:      8px;
+      /* Etiquetas: cada par texto/fondo cumple contraste 4.5:1 */
+      --tag-new-bg:  #DBEAFE; --tag-new-fg:  #1E40AF;
+      --tag-fix-bg:  #FEF3C7; --tag-fix-fg:  #92400E;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); color: var(--text-body); background: var(--light); -webkit-font-smoothing: antialiased; }
+    a { color: inherit; text-decoration: none; }
+    img, svg { display: block; }
+    ul { list-style: none; }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; border-radius: 4px; }
+
+    /* ── HEADER ── */
+    .site-header {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      background: rgba(15,23,42,0.97); backdrop-filter: blur(12px);
+      box-shadow: 0 1px 0 rgba(255,255,255,0.06); padding: 0 24px;
+    }
+    .header-inner { max-width: 1200px; margin: 0 auto; height: 64px; display: flex; align-items: center; justify-content: space-between; }
+    .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; color: var(--light); letter-spacing: -0.3px; }
+    .logo-icon { width: 28px; height: 28px; background: var(--amber); border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .nav-links { display: none; gap: 32px; }
+    .nav-links a { color: var(--text-light); font-size: 14px; font-weight: 500; transition: color 0.2s; }
+    .nav-links a:hover, .nav-links a[aria-current="page"] { color: var(--amber); }
+    .nav-cta {
+      display: none; align-items: center; gap: 8px; background: var(--amber);
+      color: #000; font-size: 13px; font-weight: 700; padding: 8px 16px;
+      border-radius: var(--radius); transition: background 0.2s;
+    }
+    .nav-cta:hover { background: var(--amber-hover); }
+    .dl-icon { width: 18px; height: 18px; flex-shrink: 0; }
+    .hamburger { display: flex; flex-direction: column; gap: 5px; background: none; border: none; cursor: pointer; padding: 6px; border-radius: 4px; }
+    .hamburger span { display: block; width: 22px; height: 2px; background: var(--text-light); border-radius: 2px; transition: transform 0.3s, opacity 0.3s; }
+    .hamburger[aria-expanded="true"] span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+    .hamburger[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+    .hamburger[aria-expanded="true"] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+    .mobile-menu {
+      display: none; position: fixed; top: 64px; left: 0; right: 0;
+      background: rgba(15,23,42,0.98); backdrop-filter: blur(16px);
+      z-index: 99; padding: 24px; flex-direction: column; gap: 4px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+    }
+    .mobile-menu.open { display: flex; }
+    .mobile-menu a { color: var(--text-light); font-size: 16px; font-weight: 500; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.06); transition: color 0.2s; }
+    .mobile-menu a:last-child { border-bottom: none; }
+    .mobile-menu a:hover, .mobile-menu a[aria-current="page"] { color: var(--amber); }
+    @media (min-width: 768px) {
+      .nav-links { display: flex; }
+      .nav-cta { display: flex; }
+      .hamburger { display: none; }
+    }
+
+    /* ── PAGE HERO ── */
+    .page-hero { background: var(--surface); padding: 112px 24px 48px; border-bottom: 1px solid var(--border); }
+    .page-hero-inner { max-width: 880px; margin: 0 auto; }
+    .breadcrumb { font-size: 13px; color: var(--text-muted); margin-bottom: 16px; display: flex; align-items: center; gap: 6px; }
+    .breadcrumb a:hover { color: var(--dark); text-decoration: underline; }
+    .page-hero h1 { font-size: clamp(30px, 4.5vw, 44px); font-weight: 700; color: var(--dark); letter-spacing: -1px; margin-bottom: 12px; text-wrap: balance; }
+    .page-hero p { font-size: 17px; color: var(--text-muted); line-height: 1.6; max-width: 560px; text-wrap: pretty; }
+
+    /* ── INFORME ── */
+    .report { max-width: 880px; margin: 0 auto; padding: 40px 24px 80px; display: flex; flex-direction: column; gap: 32px; }
+    .updated { font-size: 14px; color: var(--text-muted); margin-top: 12px; }
+    .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    @media (min-width: 768px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+    .stat { border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .stat b { display: block; font-size: 30px; font-weight: 700; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+    .stat span { display: block; font-size: 14px; color: var(--text-muted); line-height: 1.4; margin-top: 4px; }
+    .c-red { color: #B91C1C; } .c-violet { color: #6D28D9; } .c-green { color: #15803D; } .c-amber { color: #B45309; }
+    .card { border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .card h2 { font-size: 18px; font-weight: 700; color: var(--dark); margin-bottom: 4px; }
+    .card .sub { font-size: 14px; color: var(--text-muted); margin-bottom: 16px; line-height: 1.5; }
+    .chart { display: flex; align-items: flex-end; gap: 2px; height: 140px; }
+    .chart div { flex: 1; background: #A78BFA; border-radius: 2px 2px 0 0; min-height: 1px; }
+    .chart div.now { background: #6D28D9; }
+    .chart-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th { font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); text-align: right; padding: 0 0 8px; }
+    th:first-child, td:first-child { text-align: left; }
+    td { padding: 10px 0; border-top: 1px solid var(--border); font-size: 15px; text-align: right; }
+    td.pct { font-weight: 700; }
+    td .few { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+    .downloads { display: flex; flex-direction: column; gap: 10px; }
+    .dl { display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; transition: border-color 0.2s; }
+    .dl:hover { border-color: var(--text-faint); }
+    .dl div { flex: 1; }
+    .dl b { display: block; font-size: 15px; color: var(--dark); }
+    .dl span { display: block; font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+    .dl svg { flex-shrink: 0; color: #B45309; }
+    .cite { display: flex; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 14px; color: var(--text-body); }
+    .cite span { flex: 1; }
+    .copy { flex-shrink: 0; font-family: var(--font); font-size: 13px; font-weight: 600; color: var(--dark); background: var(--amber); border: none; border-radius: 6px; padding: 8px 12px; cursor: pointer; min-height: 36px; }
+    .copy:hover { background: var(--amber-hover); }
+    .note { font-size: 14px; color: var(--text-muted); line-height: 1.6; margin-top: 10px; }
+    .note a, .card p a { color: #1E40AF; text-decoration: underline; }
+    .card p { font-size: 15px; line-height: 1.6; color: var(--text-body); }
+    .card p + p { margin-top: 10px; }
+    .card h2 + .cite, .card h2 + p { margin-top: 12px; }
+    .msg { text-align: center; color: var(--text-muted); font-size: 15px; padding: 24px 0; }
+
+    /* ── CTA / FOOTER ── */
+    .cta-final {
+      background: var(--dark);
+      background-image: linear-gradient(rgba(251,191,36,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(251,191,36,0.04) 1px, transparent 1px);
+      background-size: 40px 40px; padding: 80px 24px; text-align: center;
+    }
+    .cta-final h2 { max-width: 640px; margin: 0 auto 32px; font-size: clamp(26px, 4vw, 36px); font-weight: 700; color: var(--light); letter-spacing: -1px; line-height: 1.2; text-wrap: balance; }
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 10px; background: var(--amber); color: #000;
+      font-weight: 700; font-size: 16px; padding: 14px 28px; border-radius: var(--radius);
+      transition: background 0.2s, transform 0.1s; box-shadow: 0 4px 24px rgba(251,191,36,0.3);
+    }
+    .btn-primary:hover { background: var(--amber-hover); transform: translateY(-1px); }
+    .cta-hint { margin-top: 16px; font-size: 13px; color: var(--text-muted); }
+    .cta-hint a { color: var(--amber); text-decoration: underline; }
+    .site-footer { background: var(--dark); border-top: 1px solid rgba(255,255,255,0.06); padding: 64px 24px 32px; }
+    .footer-inner { max-width: 1200px; margin: 0 auto; }
+    .footer-grid { display: grid; grid-template-columns: 1fr; gap: 40px; margin-bottom: 48px; }
+    .footer-tagline { font-size: 14px; color: var(--text-muted); margin: 12px 0 8px; line-height: 1.5; }
+    .footer-disclaimer { font-size: 12px; color: var(--text-muted); opacity: 0.7; }
+    .footer-col h4 { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); margin-bottom: 16px; }
+    .footer-col ul { display: flex; flex-direction: column; gap: 10px; }
+    .footer-col a { font-size: 14px; color: var(--text-muted); transition: color 0.2s; }
+    .footer-col a:hover, .footer-col a[aria-current="page"] { color: var(--amber); }
+    .footer-bottom { border-top: 1px solid rgba(255,255,255,0.06); padding-top: 24px; text-align: center; font-size: 13px; color: var(--text-muted); }
+    @media (min-width: 768px) { .footer-grid { grid-template-columns: 2fr 1fr 1fr; } }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header class="site-header" role="banner">
+    <div class="header-inner">
+      <a href="/" class="logo" aria-label="LuzAlerts — Ir al inicio">
+        <div class="logo-icon" aria-hidden="true">
+          <svg width="14" height="18" viewBox="0 0 14 18" fill="none"><path d="M8 0L0 10h6L4 18l10-12H8L10 0z" fill="#0F172A"/></svg>
+        </div>
+        LuzAlerts
+      </a>
+      <nav class="nav-links" aria-label="Navegación principal">
+        <a href="/#como-funciona">Cómo funciona</a>
+        <a href="/novedades">Novedades</a>
+        <a href="/#preguntas">Preguntas</a>
+        <a href="/privacy">Privacidad</a>
+      </nav>
+      <a href="https://play.google.com/store/apps/details?id=com.luzalerts.app" class="nav-cta" aria-label="Descargar LuzAlerts en Google Play">
+        <svg class="dl-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Descargar
+      </a>
+      <button class="hamburger" id="hamburger" aria-label="Abrir menú" aria-expanded="false" aria-controls="mobile-menu">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <nav class="mobile-menu" id="mobile-menu" aria-label="Menú móvil">
+    <a href="/#como-funciona">Cómo funciona</a>
+    <a href="/novedades">Novedades</a>
+    <a href="/#preguntas">Preguntas</a>
+    <a href="/privacy">Privacidad</a>
+    <a href="https://play.google.com/store/apps/details?id=com.luzalerts.app" style="color:var(--amber);font-weight:700;">Descargar en Google Play</a>
+    <a href="/luzalerts.apk" download="luzalerts.apk" style="color:var(--amber);font-weight:700;">Descargar APK</a>
+    <a href="/app/" style="color:var(--amber);font-weight:700;">App para iPhone</a>
+  </nav>
+
+  <main>
+
+    <section class="page-hero" aria-labelledby="report-title">
+      <div class="page-hero-inner">
+        <nav class="breadcrumb" aria-label="Ruta de navegación">
+          <a href="/">Inicio</a><span aria-hidden="true">/</span><span>Informe</span>
+        </nav>
+        <h1 id="report-title">Cortes de luz en Paraguay, ahora</h1>
+        <p>Para prensa e investigadores: los números de LuzAlerts al día y los datos para descargar. Sin cuenta.</p>
+        <p class="updated" id="updated">Cargando…</p>
+      </div>
+    </section>
+
+    <div class="report">
+      <section class="stats" aria-label="Números de ahora">
+        <div class="stat"><b class="c-red" id="s-outages">–</b><span>cortes de ANDE activos</span></div>
+        <div class="stat"><b class="c-violet" id="s-reports">–</b><span>avisos de vecinos «sin luz» en 24 h</span></div>
+        <div class="stat"><b class="c-green" id="s-pct">–</b><span>del tiempo con luz en 24 h, promedio de los distritos</span></div>
+        <div class="stat"><b class="c-amber" id="s-storm">–</b><span id="s-storm-label">desde que empezó el temporal</span></div>
+      </section>
+
+      <section class="card" aria-labelledby="chart-title">
+        <h2 id="chart-title">Avisos de «sin luz» por hora</h2>
+        <p class="sub">Las últimas 48 horas, en hora de Paraguay. La última barra es la hora en curso.</p>
+        <div class="chart" id="chart" role="img" aria-label="Gráfico de avisos por hora"></div>
+        <div class="chart-axis" id="chart-axis"></div>
+      </section>
+
+      <section class="card" aria-labelledby="deps-title">
+        <h2 id="deps-title">Por departamento, últimas 24 h</h2>
+        <p class="sub">Primero los que estuvieron más tiempo sin luz.</p>
+        <table>
+          <thead><tr><th scope="col">Departamento</th><th scope="col">Con luz</th><th scope="col">Cortes</th><th scope="col">Avisos</th></tr></thead>
+          <tbody id="deps"><tr><td colspan="4" class="msg">Cargando…</td></tr></tbody>
+        </table>
+      </section>
+
+      <section class="card" aria-labelledby="dl-title">
+        <h2 id="dl-title">Descargar los datos</h2>
+        <p class="sub">Se arman con lo de ahora. Sin datos personales.</p>
+        <div class="downloads">
+          <a class="dl" href="/informe/eventos.csv" download><div><b>Cortes y avisos de las últimas 24 h</b><span>CSV · una fila por corte o aviso</span></div><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></a>
+          <a class="dl" href="/informe/distritos.csv" download><div><b>Distritos: % del tiempo con luz</b><span id="dl-districts">CSV · 1, 6 y 24 h</span></div><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></a>
+          <a class="dl" href="/informe/distritos.geojson" download><div><b>Mapa de distritos con los números</b><span>GeoJSON · para QGIS o mapas web</span></div><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></a>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="cite-title">
+        <h2 id="cite-title">Cómo citarnos</h2>
+        <div class="cite"><span id="cite">Fuente: LuzAlerts (luzalerts.lat), con datos de ANDE y avisos de vecinos.</span><button class="copy" id="copy" type="button">Copiar</button></div>
+        <p class="note">Podés usar los números, el gráfico y los archivos con esa línea. Bordes de distritos: © colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) e INE.</p>
+      </section>
+
+      <section class="card" aria-labelledby="how-title">
+        <h2 id="how-title">Qué mide cada número</h2>
+        <p>Un corte de ANDE cuenta desde que aparece en su sistema (o desde la hora de inicio que publica) hasta que deja de figurar o termina su horario.</p>
+        <p>Un aviso de vecino dura 12 horas si nadie lo vuelve a confirmar. Arriba se cuentan solo los de «sin luz»; en la tabla por departamento y en los archivos están también los de «hay luz».</p>
+        <p>«Con luz» es la parte de las últimas 24 horas en que no hubo ningún corte de ANDE dentro del distrito. El promedio del país es el promedio de todos los distritos. Un distrito sin cortes y con menos de 3 avisos figura con «pocos datos»: su 100 % dice poco.</p>
+        <p>Los avisos se ubican en una grilla de unos 500 metros, sin autor, calle ni número de casa, para no mostrar dónde vive nadie. Las horas de los archivos están en UTC.</p>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="site-footer" role="contentinfo">
+    <div class="footer-inner">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="/" class="logo" aria-label="LuzAlerts">
+            <div class="logo-icon" aria-hidden="true">
+              <svg width="14" height="18" viewBox="0 0 14 18" fill="none"><path d="M8 0L0 10h6L4 18l10-12H8L10 0z" fill="#0F172A"/></svg>
+            </div>
+            LuzAlerts
+          </a>
+          <p class="footer-tagline">Cortes de luz en Paraguay,<br>en tiempo real.</p>
+          <p class="footer-disclaimer">Proyecto independiente. No afiliado a la ANDE.</p>
+        </div>
+        <div class="footer-col">
+          <h4>Producto</h4>
+          <ul>
+            <li><a href="https://play.google.com/store/apps/details?id=com.luzalerts.app">Google Play</a></li>
+            <li><a href="/luzalerts.apk" download="luzalerts.apk">Descargar APK</a></li>
+            <li><a href="/app/">App para iPhone</a></li>
+            <li><a href="/#como-funciona">Cómo funciona</a></li>
+            <li><a href="/novedades">Novedades</a></li>
+            <li><a href="/#preguntas">Preguntas</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>Legal</h4>
+          <ul>
+            <li><a href="/privacy">Política de Privacidad</a></li>
+            <li><a href="/terms">Términos de Uso</a></li>
+            <li><a href="mailto:luzalertspy@gmail.com">luzalertspy@gmail.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p>© 2026 LuzAlerts · Hecho en Paraguay 🇵🇾</p>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Menú móvil
+    (function () {
+      var hamburger = document.getElementById('hamburger');
+      var mobileMenu = document.getElementById('mobile-menu');
+      hamburger.addEventListener('click', function () {
+        var open = mobileMenu.classList.toggle('open');
+        hamburger.setAttribute('aria-expanded', String(open));
+      });
+    })();
+  </script>
+  <script>
+    // Informe: los números salen de /informe/resumen.json (backend/app/press.py)
+    // y se renuevan cada 10 minutos mientras la página está abierta.
+    (function () {
+      var TZ = 'America/Asuncion';
+      var fmtNum = new Intl.NumberFormat('es-PY');
+      var fmtPct = new Intl.NumberFormat('es-PY', { maximumFractionDigits: 1 });
+      var fmtWhen = new Intl.DateTimeFormat('es-PY', { timeZone: TZ, weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+      var fmtStamp = new Intl.DateTimeFormat('es-PY', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+      var fmtHour = new Intl.DateTimeFormat('es-PY', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+      var $ = function (id) { return document.getElementById(id); };
+
+      function pctClass(p) { return p >= 95 ? 'c-green' : p >= 85 ? 'c-amber' : 'c-red'; }
+      function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+      function render(s) {
+        var at = new Date(s.updated_at);
+        $('updated').textContent = 'Actualizado ' + fmtWhen.format(at) + ' · se renueva cada 10 min';
+        $('s-outages').textContent = fmtNum.format(s.active_outages);
+        $('s-reports').textContent = fmtNum.format(s.reports_24h);
+        $('s-pct').textContent = s.pct_powered_country == null ? '–' : fmtPct.format(s.pct_powered_country) + ' %';
+        if (s.storm_hours == null) {
+          $('s-storm').textContent = 'No';
+          $('s-storm-label').textContent = 'hay temporal en curso';
+        } else {
+          $('s-storm').textContent = s.storm_hours < 1 ? 'Recién' : fmtNum.format(s.storm_hours) + ' h';
+          $('s-storm-label').textContent = 'desde que empezó el temporal';
+        }
+        if (s.districts) $('dl-districts').textContent = 'CSV · ' + fmtNum.format(s.districts) + ' distritos, 1, 6 y 24 h';
+        $('cite').textContent = 'Fuente: LuzAlerts (luzalerts.lat), con datos de ANDE y avisos de vecinos, ' + fmtStamp.format(at) + '.';
+
+        var max = Math.max(1, Math.max.apply(null, s.chart.map(function (c) { return c.reports; })));
+        var chart = $('chart');
+        chart.innerHTML = '';
+        s.chart.forEach(function (c, i) {
+          var bar = document.createElement('div');
+          bar.style.height = Math.round(100 * c.reports / max) + '%';
+          if (i === s.chart.length - 1) bar.className = 'now';
+          bar.title = fmtHour.format(new Date(c.hour)) + ' · ' + c.reports;
+          chart.appendChild(bar);
+        });
+        var total = s.chart.reduce(function (a, c) { return a + c.reports; }, 0);
+        chart.setAttribute('aria-label', 'Avisos de sin luz por hora en las últimas 48 horas: ' + fmtNum.format(total) + ' en total, ' + fmtNum.format(max) + ' en la hora con más.');
+        var first = s.chart[0], mid = s.chart[Math.floor(s.chart.length / 2)];
+        $('chart-axis').innerHTML = '<span>' + fmtWhen.format(new Date(first.hour)) + '</span><span>' + fmtWhen.format(new Date(mid.hour)) + '</span><span>ahora</span>';
+
+        var rows = s.departments.map(function (d) {
+          var pct = d.low_data ? '<span class="few">pocos datos</span>' : fmtPct.format(d.pct_powered) + ' %';
+          return '<tr><td>' + esc(d.name) + '</td><td class="pct ' + (d.low_data ? '' : pctClass(d.pct_powered)) + '">' + pct + '</td><td>' + fmtNum.format(d.outages) + '</td><td>' + fmtNum.format(d.reports) + '</td></tr>';
+        });
+        $('deps').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="4" class="msg">Todavía no hay departamentos cargados.</td></tr>';
+      }
+
+      function load() {
+        fetch('/informe/resumen.json', { cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .then(render)
+          .catch(function () { $('updated').textContent = 'No se pudieron cargar los números. Probá de nuevo en un rato.'; });
+      }
+      load();
+      setInterval(load, 10 * 60 * 1000);
+
+      $('copy').addEventListener('click', function () {
+        var text = $('cite').textContent, btn = this;
+        var done = function () { btn.textContent = 'Copiado'; setTimeout(function () { btn.textContent = 'Copiar'; }, 2000); };
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {});
+      });
+    })();
+  </script>
+</body>
+</html>
