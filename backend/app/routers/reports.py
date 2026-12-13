@@ -62,11 +62,13 @@ async def create_report(request: Request, payload: ReportCreate, db: AsyncSessio
     user = result.scalar_one_or_none()
     if user is None:
         raise HTTPException(status_code=404, detail="Usuario no encontrado. Regístrese primero.")
+    # Se guarda ahora: si el insert choca con otra copia del envío, el rollback expira `user`.
+    user_id = user.id
 
     # El mismo envío otra vez (se cortó la respuesta y el teléfono reintentó):
     # se devuelve el reporte que ya existe, sin crear otro.
     if payload.client_ref:
-        existing = await _report_by_client_ref(db, user.id, payload.client_ref)
+        existing = await _report_by_client_ref(db, user_id, payload.client_ref)
         if existing is not None:
             return _attach_is_mine(existing, True)
 
@@ -110,7 +112,7 @@ async def create_report(request: Request, payload: ReportCreate, db: AsyncSessio
     )
     if report is None:
         # Dos copias del mismo envío llegaron a la vez y la otra ganó.
-        existing = await _report_by_client_ref(db, user.id, payload.client_ref)
+        existing = await _report_by_client_ref(db, user_id, payload.client_ref)
         return _attach_is_mine(existing, True)
 
     # Un reporte nuevo confirma a los del mismo tipo cerca (renueva sus 12 h).
@@ -144,8 +146,11 @@ async def _insert_report(
     а значит нечего шарить — а шеринг сейчас основной канал роста.
     """
     point_wkt = f"SRID=4326;POINT({lon} {lat})"
+    # El id se lee antes del commit: después de un rollback, `user` queda expirado
+    # y leerlo pediría I/O fuera del contexto async.
+    user_id = user.id
     report = UserReport(
-        user_id=user.id,
+        user_id=user_id,
         latitude=lat,
         longitude=lon,
         location=point_wkt,
@@ -165,7 +170,7 @@ async def _insert_report(
     except IntegrityError:
         # Chocó el índice único (user_id, client_ref): otra copia de este envío ya está.
         await db.rollback()
-        if client_ref is None or await _report_by_client_ref(db, user.id, client_ref) is None:
+        if client_ref is None or await _report_by_client_ref(db, user_id, client_ref) is None:
             raise
         return None
     await db.refresh(report)

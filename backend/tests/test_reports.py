@@ -407,3 +407,34 @@ async def test_create_report_same_client_ref_is_not_duplicated(client: AsyncClie
     # Un client_ref raro se rechaza.
     bad = await client.post("/reports/", json={**payload, "client_ref": "a b"})
     assert bad.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_create_report_same_client_ref_race(client: AsyncClient, normal_user, mock_geocoder, monkeypatch):
+    """Dos copias a la vez: la que pierde el insert devuelve el reporte de la otra, sin 500."""
+    from app.routers import reports as reports_router
+
+    payload = {
+        "device_id": normal_user.device_id,
+        "latitude": -25.2866,
+        "longitude": -57.6333,
+        "client_ref": "carrera-0001",
+    }
+    first = await client.post("/reports/", json=payload)
+    assert first.status_code == 201
+
+    real = reports_router._report_by_client_ref
+    calls = {"n": 0}
+
+    async def miss_first(db, user_id, client_ref):
+        # La primera búsqueda «no lo ve», como si la otra copia todavía no estuviera.
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return None
+        return await real(db, user_id, client_ref)
+
+    monkeypatch.setattr(reports_router, "_report_by_client_ref", miss_first)
+    second = await client.post("/reports/", json=payload)
+    assert second.status_code == 201
+    assert second.json()["id"] == first.json()["id"]
+    assert calls["n"] >= 2
