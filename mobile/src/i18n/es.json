@@ -348,7 +348,9 @@
     "loading": "Cargando...",
     "delete": "Eliminar",
     "news": "Novedades",
-    "radiusLabel": "Radio de alertas: {{km}} km"
+    "radiusLabel": "Radio de alertas: {{km}} km",
+    "openData": "Informe y datos abiertos",
+    "openDataSub": "Para prensa e investigadores"
   },
   "push": {
     "enable": "Activar notificaciones",
