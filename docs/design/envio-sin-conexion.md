@@ -38,7 +38,9 @@ canvas de Claude Design, página «App · Envío sin conexión»; aprobado por e
 - Al abrir el mapa, al volver a la app y cada minuto mientras haya algo guardado.
 - Uno por uno, en orden. Si uno falla por señal, se corta y se prueba después.
 - Si el servidor lo rechaza con un 4xx (que no sea 429), se borra: no va a pasar nunca. 429 o
-  5xx: queda para la próxima.
+  5xx: queda, y se vuelve a probar cada vez más espaciado (2, 4, 8… hasta 30 min).
+- El dispositivo se registra (`POST /users/`) solo si `/reports/` contesta 404 porque no lo
+  conoce; así un aviso que espera no gasta el límite de `/users/` en cada intento.
 - Al mandarse un «Sin luz», queda como reporte propio (`addMyReportId`), igual que siempre.
 - Después de mandar, el mapa se recarga y la franja pasa a verde un rato: «Tu aviso guardado
   de las 21:18 ya se envió.» (o «Ya se enviaron N avisos guardados.»).

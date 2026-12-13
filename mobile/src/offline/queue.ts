@@ -128,23 +128,44 @@ export function isNetworkError(error: unknown): boolean {
 // Claves que se están mandando ahora: el mismo aviso nunca sale dos veces a la vez.
 const sending = new Set<string>();
 
+// Después de un 429 o 5xx, cuándo se puede probar de nuevo: 2, 4, 8… hasta 30 min.
+const RETRY_BASE_MS = 2 * 60 * 1000;
+const RETRY_MAX_MS = 30 * 60 * 1000;
+const retryAt = new Map<string, { tries: number; until: number }>();
+
+/**
+ * POST /reports/. Solo si el servidor no conoce el dispositivo (404: se instaló
+ * sin señal y nunca se registró) se registra con POST /users/ y se prueba una
+ * vez más. Así un aviso que espera no gasta el límite de /users/ en cada intento.
+ */
+async function postReport(item: QueuedReport) {
+    try {
+        return await apiClient.post<{ id?: number }>('/reports/', item.payload);
+    } catch (error) {
+        if (!axios.isAxiosError(error) || error.response?.status !== 404) throw error;
+        await apiClient.post('/users/', { device_id: item.payload.device_id });
+        return await apiClient.post<{ id?: number }>('/reports/', item.payload);
+    }
+}
+
 /** Manda uno. 'busy' si ya se está mandando o si se borró de la cola mientras tanto. */
 async function sendOne(item: QueuedReport): Promise<'sent' | 'rejected' | 'offline' | 'later' | 'busy'> {
     if (sending.has(item.key) || !(await isQueued(item.key))) return 'busy';
     sending.add(item.key);
     try {
-        // El servidor pide el dispositivo registrado para los dos tipos (si se instaló sin
-        // señal, puede que nunca se registró). Es un upsert: repetirlo no hace daño.
-        // Si falla por red o por el servidor, el aviso se queda en la cola.
-        await apiClient.post('/users/', { device_id: item.payload.device_id });
-        const { data } = await apiClient.post<{ id?: number }>('/reports/', item.payload);
+        const { data } = await postReport(item);
         if (item.kind === 'sin_luz' && typeof data?.id === 'number') await addMyReportId(data.id);
+        retryAt.delete(item.key);
         return 'sent';
     } catch (error) {
         if (isNetworkError(error)) return 'offline';
         const status = axios.isAxiosError(error) ? error.response?.status ?? 0 : 0;
-        // 429 o 5xx: probar más tarde. Otro 4xx no va a pasar nunca.
-        if (status === 429 || status >= 500) return 'later';
+        // 429 o 5xx: probar más tarde, cada vez más espaciado. Otro 4xx no va a pasar nunca.
+        if (status === 429 || status >= 500) {
+            const tries = (retryAt.get(item.key)?.tries ?? 0) + 1;
+            retryAt.set(item.key, { tries, until: Date.now() + Math.min(RETRY_BASE_MS * 2 ** (tries - 1), RETRY_MAX_MS) });
+            return 'later';
+        }
         return 'rejected';
     } finally {
         sending.delete(item.key);
@@ -172,6 +193,8 @@ export function flushQueue(now = Date.now()): Promise<FlushResult> {
         if (items.length === 0) return result;
         for (const item of items) {
             if (now - item.createdAt >= ASK_AFTER_MS) { result.toConfirm.push(item); continue; }
+            // Un 429 o 5xx reciente: todavía no le toca.
+            if ((retryAt.get(item.key)?.until ?? 0) > now) continue;
             const r = await sendOne(item);
             if (r === 'offline') { result.offline = true; break; }
             if (r === 'sent') result.sent.push(item);
