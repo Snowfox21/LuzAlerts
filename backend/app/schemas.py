@@ -184,6 +184,9 @@ class ReportCreate(BaseModel):
     comment: str | None = None
     # "hay_luz" solo en modo temporal (docs/design/modo-temporal.md).
     kind: Literal["sin_luz", "hay_luz"] = "sin_luz"
+    # Id del envío que arma el teléfono. Si llega dos veces (un aviso guardado sin
+    # señal que se reintenta), se devuelve el mismo reporte (docs/design/envio-sin-conexion.md).
+    client_ref: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class ReportResolve(BaseModel):

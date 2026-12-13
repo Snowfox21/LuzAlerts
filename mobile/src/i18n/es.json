@@ -770,7 +770,9 @@
     "noLongerHayLuz": "Ya no, borrarlo",
     "sentOne": "Tu aviso guardado de las {{time}} ya se envió.",
     "sentMany_one": "Ya se envió {{count}} aviso guardado.",
-    "sentMany_other": "Ya se enviaron {{count}} avisos guardados."
+    "sentMany_other": "Ya se enviaron {{count}} avisos guardados.",
+    "notSavedTitle": "No pudimos guardar tu aviso",
+    "notSavedBody": "No hay señal y el teléfono no pudo guardarlo (puede que le falte espacio). Probá de nuevo cuando vuelva la conexión."
   },
   "good": {
     "title": "Buenas noticias",

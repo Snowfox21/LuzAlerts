@@ -770,7 +770,9 @@
     "noLongerHayLuz": "Not anymore, delete it",
     "sentOne": "Your report saved at {{time}} has been sent.",
     "sentMany_one": "{{count}} saved report was sent.",
-    "sentMany_other": "{{count}} saved reports were sent."
+    "sentMany_other": "{{count}} saved reports were sent.",
+    "notSavedTitle": "We couldn't save your report",
+    "notSavedBody": "There's no signal and your phone couldn't store it (it may be low on space). Please try again when you're back online."
   },
   "good": {
     "title": "Good news",

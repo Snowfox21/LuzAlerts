@@ -44,17 +44,30 @@ async function load(): Promise<QueuedReport[]> {
     return cache;
 }
 
+/**
+ * Guarda en el teléfono. La lista en memoria cambia igual; si el teléfono no la
+ * pudo guardar (memoria llena), falla y quien llama decide.
+ */
 async function save(items: QueuedReport[]) {
     cache = items;
-    try { await AsyncStorage.setItem(KEY, JSON.stringify(items)); } catch {}
     listeners.forEach(l => l(items));
+    await AsyncStorage.setItem(KEY, JSON.stringify(items));
+}
+
+/**
+ * Id de un envío, para POST /reports/ (client_ref). Se pone antes del primer
+ * intento y viaja con el aviso a la cola: si el servidor lo creó pero la
+ * respuesta no llegó, el reintento devuelve el mismo reporte en vez de otro.
+ */
+export function newClientRef(): string {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}`;
 }
 
 /** Los guardados que todavía sirven; los de más de 12 h se borran. */
 export async function queuedReports(now = Date.now()): Promise<QueuedReport[]> {
     const items = await load();
     const alive = items.filter(i => now - i.createdAt < MAX_AGE_MS);
-    if (alive.length !== items.length) await mutate(list => list.filter(i => now - i.createdAt < MAX_AGE_MS));
+    if (alive.length !== items.length) await mutate(list => list.filter(i => now - i.createdAt < MAX_AGE_MS)).catch(() => {});
     return alive;
 }
 
@@ -71,17 +84,33 @@ function mutate(fn: (items: QueuedReport[]) => QueuedReport[]): Promise<void> {
     return run;
 }
 
+/**
+ * Guarda un aviso para mandarlo después. Falla si el teléfono no lo pudo guardar
+ * (por ejemplo, sin espacio): así la pantalla no dice «Guardamos tu aviso» en falso.
+ */
 export async function enqueueReport(kind: QueuedKind, payload: Record<string, unknown>, place: string | null): Promise<QueuedReport> {
     const item: QueuedReport = {
         key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        kind, payload, place, createdAt: Date.now(),
+        kind,
+        payload: payload.client_ref ? payload : { ...payload, client_ref: newClientRef() },
+        place, createdAt: Date.now(),
     };
-    await mutate(items => [...items.filter(i => Date.now() - i.createdAt < MAX_AGE_MS), item]);
+    try {
+        await mutate(items => [...items.filter(i => Date.now() - i.createdAt < MAX_AGE_MS), item]);
+    } catch (error) {
+        // No quedó guardado: tampoco lo dejamos en memoria, para no mostrar algo que se pierde.
+        await mutate(items => items.filter(i => i.key !== item.key)).catch(() => {});
+        throw error;
+    }
     return item;
 }
 
+/**
+ * Lo saca de la cola. Si el teléfono no pudo guardar el cambio, el aviso puede
+ * volver al abrir la app; el servidor no lo duplica gracias a client_ref.
+ */
 export function removeQueued(key: string): Promise<void> {
-    return mutate(items => items.filter(i => i.key !== key));
+    return mutate(items => items.filter(i => i.key !== key)).catch(() => {});
 }
 
 /** «Eliminar mis datos»: lo guardado sin señal también se borra. */

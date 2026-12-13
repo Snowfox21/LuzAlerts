@@ -770,7 +770,9 @@
     "noLongerHayLuz": "Não mais, apagar",
     "sentOne": "Seu aviso guardado das {{time}} já foi enviado.",
     "sentMany_one": "{{count}} aviso guardado já foi enviado.",
-    "sentMany_other": "{{count}} avisos guardados já foram enviados."
+    "sentMany_other": "{{count}} avisos guardados já foram enviados.",
+    "notSavedTitle": "Não conseguimos guardar seu aviso",
+    "notSavedBody": "Sem sinal, e o celular não conseguiu guardá-lo (pode estar sem espaço). Tente de novo quando a conexão voltar."
   },
   "good": {
     "title": "Boas notícias",

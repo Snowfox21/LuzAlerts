@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from geoalchemy2.functions import ST_DWithin, ST_MakePoint, ST_SetSRID
 from geoalchemy2.types import Geography
 from sqlalchemy import Boolean, literal, select, cast, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crowdsource import check_and_confirm_reports, refresh_nearby_reports
@@ -62,6 +63,13 @@ async def create_report(request: Request, payload: ReportCreate, db: AsyncSessio
     if user is None:
         raise HTTPException(status_code=404, detail="Usuario no encontrado. Regístrese primero.")
 
+    # El mismo envío otra vez (se cortó la respuesta y el teléfono reintentó):
+    # se devuelve el reporte que ya existe, sin crear otro.
+    if payload.client_ref:
+        existing = await _report_by_client_ref(db, user.id, payload.client_ref)
+        if existing is not None:
+            return _attach_is_mine(existing, True)
+
     lat = payload.latitude
     lon = payload.longitude
 
@@ -98,7 +106,12 @@ async def create_report(request: Request, payload: ReportCreate, db: AsyncSessio
         house=payload.house,
         comment=payload.comment,
         kind=payload.kind,
+        client_ref=payload.client_ref,
     )
+    if report is None:
+        # Dos copias del mismo envío llegaron a la vez y la otra ganó.
+        existing = await _report_by_client_ref(db, user.id, payload.client_ref)
+        return _attach_is_mine(existing, True)
 
     # Un reporte nuevo confirma a los del mismo tipo cerca (renueva sus 12 h).
     await refresh_nearby_reports(db, report)
@@ -123,7 +136,8 @@ async def _insert_report(
     house: Optional[str] = None,
     comment: Optional[str] = None,
     kind: str = "sin_luz",
-) -> UserReport:
+    client_ref: Optional[str] = None,
+) -> UserReport | None:
     """Вставить метку. Общее тело для create_report и corroborate_report.
 
     share_code выдается здесь же: у метки без кода нет публичной страницы,
@@ -143,11 +157,26 @@ async def _insert_report(
         comment=comment,
         share_code=generate_share_code(),
         kind=kind,
+        client_ref=client_ref,
     )
     db.add(report)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Chocó el índice único (user_id, client_ref): otra copia de este envío ya está.
+        await db.rollback()
+        if client_ref is None or await _report_by_client_ref(db, user.id, client_ref) is None:
+            raise
+        return None
     await db.refresh(report)
     return report
+
+
+async def _report_by_client_ref(db: AsyncSession, user_id: int, client_ref: str) -> UserReport | None:
+    result = await db.execute(
+        select(UserReport).where(UserReport.user_id == user_id, UserReport.client_ref == client_ref)
+    )
+    return result.scalar_one_or_none()
 
 
 @router.post("/{report_id}/corroborate", response_model=ReportOut)

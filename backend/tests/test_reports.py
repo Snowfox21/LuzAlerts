@@ -378,3 +378,32 @@ async def test_auto_resolve_is_idempotent(client: AsyncClient, db, mock_geocoder
     second_run = await auto_resolve_expired_reports(db)
     assert second_run == 0
     assert (await _get_report_row(db, report["id"])).resolved_at == first
+
+
+@pytest.mark.asyncio
+async def test_create_report_same_client_ref_is_not_duplicated(client: AsyncClient, db, normal_user, mock_geocoder):
+    """Un aviso guardado sin señal que se manda dos veces deja un solo reporte."""
+    from sqlalchemy import func, select
+    from app.models import UserReport
+
+    payload = {
+        "device_id": normal_user.device_id,
+        "latitude": -25.2866,
+        "longitude": -57.6333,
+        "comment": "Sin luz!",
+        "client_ref": "abc12345-retry",
+    }
+    r1 = await client.post("/reports/", json=payload)
+    r2 = await client.post("/reports/", json=payload)
+    assert r1.status_code == r2.status_code == 201
+    assert r1.json()["id"] == r2.json()["id"]
+    n = (await db.execute(select(func.count()).select_from(UserReport).where(UserReport.user_id == normal_user.id))).scalar()
+    assert n == 1
+
+    # Otro envío (otro client_ref) sí crea otro reporte.
+    r3 = await client.post("/reports/", json={**payload, "client_ref": "otro-envio-0001"})
+    assert r3.status_code == 201 and r3.json()["id"] != r1.json()["id"]
+
+    # Un client_ref raro se rechaza.
+    bad = await client.post("/reports/", json={**payload, "client_ref": "a b"})
+    assert bad.status_code == 422

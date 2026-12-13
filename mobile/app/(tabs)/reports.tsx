@@ -32,7 +32,7 @@ import { isWithinParaguay } from '../../src/utils/homeZone';
 import { contentColumn, DS, IconButton, PrimaryButton, ScreenHeader, SectionCard, sharedStyles } from '../../src/components/DesignSystem';
 import { ShareBlock } from '../../src/share/ShareBlock';
 import { t, useTranslation } from '../../src/i18n';
-import { enqueueReport, isNetworkError } from '../../src/offline/queue';
+import { enqueueReport, isNetworkError, newClientRef } from '../../src/offline/queue';
 
 interface Report {
     id: number;
@@ -293,6 +293,8 @@ export default function ReportsScreen() {
                 street: address.street.trim() || null,
                 house: address.house.trim() || null,
                 comment: comment.trim() || 'Corte reportado desde la app móvil',
+                // Id de este envío: si sale de la cola otra vez, el servidor no lo duplica.
+                client_ref: newClientRef(),
             };
             let created;
             try {
@@ -300,7 +302,12 @@ export default function ReportsScreen() {
             } catch (error) {
                 // Sin señal: se guarda y se manda solo (docs/design/envio-sin-conexion.md).
                 if (!isNetworkError(error)) throw error;
-                await enqueueReport('sin_luz', payload, payload.barrio || payload.city || payload.street);
+                try {
+                    await enqueueReport('sin_luz', payload, payload.barrio || payload.city || payload.street);
+                } catch {
+                    Alert.alert(t('offline.notSavedTitle'), t('offline.notSavedBody'));
+                    return;
+                }
                 setQueued(true);
                 setModalVisible(false);
                 return;

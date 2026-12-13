@@ -49,14 +49,21 @@ export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
     const submit = async () => {
         if (!point || busy) return;
         setBusy(true);
+        const payload = await hayLuzPayload(point.latitude, point.longitude, comment);
         try {
-            const r = await markHayLuz(point.latitude, point.longitude, comment);
+            const r = await markHayLuz(payload);
             onMarked(r);
             onClose();
         } catch (e) {
             // Sin señal: se guarda y se manda solo (docs/design/envio-sin-conexion.md).
+            // Mismo client_ref: si el servidor lo llegó a crear, el reintento no lo duplica.
             if (isNetworkError(e)) {
-                await enqueueReport('hay_luz', await hayLuzPayload(point.latitude, point.longitude, comment), address);
+                try {
+                    await enqueueReport('hay_luz', payload, address);
+                } catch {
+                    Alert.alert(t('offline.notSavedTitle'), t('offline.notSavedBody'));
+                    return;
+                }
                 onClose();
                 Alert.alert(t('offline.savedTitle'), t('offline.savedBodyHayLuz'));
                 return;

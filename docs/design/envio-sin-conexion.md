@@ -65,3 +65,9 @@ Claves `offline.*` en `mobile/src/i18n/{es,en,pt-BR}.json`.
   muestra el error de siempre.
 - El aviso flotante con «Ver» en el mapa: en su lugar, la pantalla «Guardamos tu aviso» en
   Reportar y el aviso en la hoja de «Hay luz».
+
+## Que un reintento no duplique el aviso
+
+- Cada envío lleva `client_ref`, un id que arma el teléfono antes del primer intento. Si el servidor creó el reporte pero la respuesta no llegó (se cortó la señal, pasaron los 10 s), el aviso va a la cola con el mismo `client_ref`.
+- El servidor guarda `client_ref` en `user_reports` (migración 0017, índice único por usuario). Si llega otra vez, devuelve el reporte que ya existe en vez de crear otro.
+- Si el teléfono no puede guardar el aviso (memoria llena), no decimos «Guardamos tu aviso»: sale «No pudimos guardar tu aviso» y la persona puede probar de nuevo.
