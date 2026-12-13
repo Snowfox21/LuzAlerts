@@ -49,6 +49,10 @@ export interface AreaStat {
     pct_powered: number;
     outages: number;
     outage_minutes: number;
+    /** Avisos de vecinos en el período. */
+    reports?: number;
+    /** Sin cortes de ANDE y con menos de 3 avisos: la capa lo pinta gris (frescura.md). */
+    low_data?: boolean;
 }
 
 export interface AreaFeature {

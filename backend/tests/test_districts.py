@@ -229,6 +229,13 @@ async def test_reports_counted_by_kind(db, client, districts, normal_user):
     assert (s["reports_hay_luz"], s["reports_sin_luz"]) == (1, 2)
     assert s["now"]["reports"] == 2
 
+    # Frescura (docs/design/frescura.md): Oeste tiene 3 avisos → hay datos; Este, ninguno.
+    ds.clear_cache()
+    items = {i["name"]: i for i in (await client.get("/districts/stats?hours=3")).json()["items"]}
+    assert (items["Oeste"]["reports"], items["Oeste"]["low_data"]) == (3, False)
+    assert (items["Este"]["reports"], items["Este"]["low_data"]) == (0, True)
+    assert items["Este"]["pct_powered"] == 100
+
 
 @pytest.mark.asyncio
 async def test_at_and_geo(client, districts):

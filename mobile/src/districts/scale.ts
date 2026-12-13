@@ -27,6 +27,15 @@ export function pctFill(pct: number): string {
     return hexToRgba(s.fill, s.opacity);
 }
 
+/** Distrito sin cortes de ANDE y con menos de 3 avisos: gris, sin % (frescura.md). */
+export const LOW_DATA_FILL = 'rgba(148,163,184,0.22)';
+
+/** Relleno de la capa: sin dato, transparente; con pocos datos (null), gris. */
+export function layerFill(v: number | null | undefined): string {
+    if (v === undefined) return 'rgba(0,0,0,0)';
+    return v === null ? LOW_DATA_FILL : pctFill(v);
+}
+
 /** Color de la cifra: verde desde 95 %, ámbar desde 85 %, rojo abajo. */
 export function pctColor(pct: number): string {
     return pct >= 95 ? DS.greenLight : pct >= 85 ? DS.amber : DS.redLight;

@@ -38,6 +38,7 @@ import { UserLocationMarker } from '../../src/map/UserLocationMarker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { listTrackedPlaces, TrackedPlace } from '../../src/places/places';
 import { PlaceSettings } from '../../src/places/placeSettings';
+import { FRESHNESS_OPACITY, Freshness, freshness } from '../../src/map/freshness';
 import { formatDuration } from '../../src/districts/format';
 import {
     DEFAULT_DISTRICT_HOURS, DistrictHours, DistrictLevel, DistrictRef, fetchAreaGeo, fetchAreaStats, fetchDistrictAt,
@@ -245,7 +246,7 @@ export default function MapScreen() {
     }, []));
     // Bordes (se bajan una vez por nivel) y % con luz del nivel y período a la vista.
     const [areaShapes, setAreaShapes] = useState<Record<DistrictLevel, AreaShape[]>>({ district: [], department: [] });
-    const [areaPct, setAreaPct] = useState<{ key: string; pct: Map<number, number> }>({ key: '', pct: new Map() });
+    const [areaPct, setAreaPct] = useState<{ key: string; pct: Map<number, number | null> }>({ key: '', pct: new Map() });
 
     const stopRestoreGuard = useCallback(() => {
         if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
@@ -296,13 +297,20 @@ export default function MapScreen() {
                         // Ссылка метки (/r/{code}): id здесь синтетический,
                         // и /o/{id} для него вел бы на 404.
                         share_url: r.share_url ?? null,
+                        last_confirmed_at: r.last_confirmed_at ?? null,
+                        expires_at: r.expires_at ?? null,
                     }));
             } else {
                 console.warn('Error fetching user reports:', reportsRes.reason);
             }
 
             // La lista usa el mismo filtro: lo que está en el mapa está en la lista.
-            setOutages(mapOutages([...fetchedOutages, ...mappedReports]));
+            const mapped = mapOutages([...fetchedOutages, ...mappedReports]);
+            setOutages(mapped);
+            // La tarjeta abierta toma la versión nueva: si un vecino confirmó el reporte,
+            // «Último aviso» y «Se quita en…» tienen que reflejarlo. Si ya no está, queda
+            // la que se veía (puede haber vencido mientras estaba abierta).
+            setSelectedOutage(prev => (prev ? mapped.find(o => o.id === prev.id) ?? prev : null));
 
             if (hazardsRes.status === 'fulfilled') {
                 const fetchedHazards = hazardsRes.value;
@@ -473,12 +481,12 @@ export default function MapScreen() {
         if (!layerOn) return;
         let alive = true;
         fetchAreaStats(layerLevel, districtHours)
-            .then(items => { if (alive) setAreaPct({ key: areaPctKey, pct: new Map(items.map(i => [i.id, i.pct_powered])) }); })
+            .then(items => { if (alive) setAreaPct({ key: areaPctKey, pct: new Map(items.map(i => [i.id, i.low_data ? null : i.pct_powered])) }); })
             .catch(() => {});
         return () => { alive = false; };
     }, [layerOn, layerLevel, districtHours, areaPctKey, dataTick]);
     // Los números de otro nivel no se pintan (los ids de distritos y departamentos se pisan).
-    const layerPct = useMemo(() => (areaPct.key === areaPctKey ? areaPct.pct : new Map<number, number>()), [areaPct, areaPctKey]);
+    const layerPct = useMemo(() => (areaPct.key === areaPctKey ? areaPct.pct : new Map<number, number | null>()), [areaPct, areaPctKey]);
     const toggleLayer = () => {
         const next = !layerOn;
         setLayerOn(next);
@@ -737,6 +745,10 @@ export default function MapScreen() {
                 {visibleOutages.map(outage => {
                     const meta = statusMeta(outage.status, outage.source);
                     const selected = selectedOutage?.id === outage.id;
+                    // Avisos de vecinos: se apagan con la edad (docs/design/frescura.md).
+                    const fresh: Freshness = outage.source === OutageSource.CROWDSOURCE
+                        ? freshness(outage.last_confirmed_at, outage.created_at)
+                        : 'fresh';
                     return (
                         <Marker
                             key={outage.id}
@@ -760,10 +772,12 @@ export default function MapScreen() {
                             }}
                         >
                             <View style={styles.markerWrap}>
+                                {fresh === 'old' && !selected && <View style={[styles.oldRing, { borderColor: meta.color }]} />}
                                 <View
                                     style={[
                                         styles.marker,
                                         { backgroundColor: meta.color },
+                                        !selected && { opacity: FRESHNESS_OPACITY[fresh] },
                                         // масштабируем сам квадрат, а не обертку: размер обертки
                                         // (и снимаемого битмапа) не меняется никогда
                                         selected && { transform: [{ scale: MARKER_SELECTED_SCALE }] },
@@ -812,7 +826,10 @@ export default function MapScreen() {
                 {/* Tu ubicación en vivo (docs/design/ubicacion-en-vivo.md): encima de
                     las zonas, debajo de los marcadores. */}
                 {liveFix && <UserLocationMarker fix={liveFix} stale={live.stale} epoch={mapEpoch} />}
-                {hayLuz.map(r => (
+                {hayLuz.map(r => {
+                    const hayFresh = freshness(r.last_confirmed_at, r.created_at);
+                    const hayOn = selectedHayLuz?.id === r.id;
+                    return (
                     <Marker
                         key={`hayluz-${r.id}`}
                         coordinate={{ latitude: r.latitude, longitude: r.longitude }}
@@ -827,12 +844,14 @@ export default function MapScreen() {
                         }}
                     >
                         <View style={styles.markerWrap}>
-                            <View style={selectedHayLuz?.id === r.id && { transform: [{ scale: MARKER_SELECTED_SCALE }] }}>
-                                <PowerMarkerIcon size={MARKER_SQUARE} iconSize={MARKER_ICON} selected={selectedHayLuz?.id === r.id} />
+                            {hayFresh === 'old' && !hayOn && <View style={[styles.oldRing, { borderColor: POWER_COLOR }]} />}
+                            <View style={hayOn ? { transform: [{ scale: MARKER_SELECTED_SCALE }] } : { opacity: FRESHNESS_OPACITY[hayFresh] }}>
+                                <PowerMarkerIcon size={MARKER_SQUARE} iconSize={MARKER_ICON} selected={hayOn} />
                             </View>
                         </View>
                     </Marker>
-                ))}
+                    );
+                })}
                 {hazards.map(hazard => {
                     const selected = selectedHazard?.id === hazard.id;
                     return (
@@ -1181,6 +1200,7 @@ export default function MapScreen() {
                         <OutageCard
                             outage={selectedOutage}
                             compact
+                            showFreshness
                             onPress={selectedOutage.source === OutageSource.CROWDSOURCE
                                 ? () => router.push(`/report/${selectedOutage.id - 1000000}`)
                                 : () => router.push(`/outage/${selectedOutage.id}`)}
@@ -1287,6 +1307,16 @@ const styles = StyleSheet.create({
         height: MARKER_BOX,
         alignItems: 'center',
         justifyContent: 'center',
+    },
+    // Aviso de vecinos de más de 6 h: borde punteado alrededor (docs/design/frescura.md).
+    oldRing: {
+        position: 'absolute',
+        width: Math.min(MARKER_BOX - 1, MARKER_SQUARE + 6),
+        height: Math.min(MARKER_BOX - 1, MARKER_SQUARE + 6),
+        borderRadius: Math.round(MARKER_SQUARE * 0.32),
+        borderWidth: 1.5,
+        borderStyle: 'dashed',
+        opacity: 0.85,
     },
     marker: {
         width: MARKER_SQUARE,
