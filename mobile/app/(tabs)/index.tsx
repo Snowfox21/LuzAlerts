@@ -24,7 +24,7 @@ import { HazardCard } from '../../src/hazards/HazardCard';
 import { HazardMarkerIcon } from '../../src/hazards/HazardMarker';
 import { ReportChooser } from '../../src/hazards/ReportChooser';
 import { WhatsNewSheet } from '../../src/news/WhatsNewSheet';
-import { fetchHayLuz, HayLuzReport, isPowerZone, isStormActive, markStormSeen, POWER_COLOR, stormKey, stormSheetSeen, takePendingMark } from '../../src/temporal/api';
+import { fetchHayLuz, HayLuzReport, isPowerZone, markStormSeen, POWER_COLOR, stormKey, stormSheetSeen, takePendingMark } from '../../src/temporal/api';
 import { PowerMarkerIcon } from '../../src/temporal/PowerMarker';
 import { TemporalSheet } from '../../src/temporal/TemporalIntro';
 import { HayLuzMarkSheet } from '../../src/temporal/HayLuzMarkSheet';
@@ -97,7 +97,6 @@ export default function MapScreen() {
     // Modo temporal (docs/design/modo-temporal.md): zonas verdes y «acá hay luz».
     const powerZones = useMemo(() => hazards.filter(isPowerZone), [hazards]);
     const allZones = useMemo(() => [...zones, ...powerZones], [zones, powerZones]);
-    const storm = useMemo(() => isStormActive(hazards), [hazards]);
     const [hayLuz, setHayLuz] = useState<HayLuzReport[]>([]);
     const [selectedHayLuz, setSelectedHayLuz] = useState<HayLuzReport | null>(null);
     const [markOpen, setMarkOpen] = useState(false);
@@ -817,18 +816,17 @@ export default function MapScreen() {
                         <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.affectedZone')}</Text>
                     </View>
                 )}
-                {(storm || hayLuz.length > 0) && (
-                    <>
-                        <View style={styles.legendItem}>
-                            <View style={[styles.legendZone, styles.legendPowerZone]} />
-                            <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.powerBack')}</Text>
-                        </View>
-                        <View style={styles.legendItem}>
-                            <PowerMarkerIcon size={13} iconSize={8} />
-                            <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.hayLuzNeighbor')}</Text>
-                        </View>
-                    </>
+                {powerZones.length > 0 && (
+                    <View style={styles.legendItem}>
+                        <View style={[styles.legendZone, styles.legendPowerZone]} />
+                        <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.powerBack')}</Text>
+                    </View>
                 )}
+                {/* El botón «Hay luz» está siempre, así que su marca también va siempre en la leyenda. */}
+                <View style={styles.legendItem}>
+                    <PowerMarkerIcon size={13} iconSize={8} />
+                    <Text style={styles.legendText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('status.hayLuzNeighbor')}</Text>
+                </View>
             </View>
 
             <View
@@ -841,17 +839,16 @@ export default function MapScreen() {
                 <IconButton style={styles.locateButton} onPress={centerOnUser}>
                     <LocateFixed size={21} color={centeredOnMe ? DS.amber : DS.text} />
                 </IconButton>
-                {storm && (
-                    <TouchableOpacity
-                        style={[styles.reportButton, styles.powerButton]}
-                        onPress={() => setMarkOpen(true)}
-                        activeOpacity={0.85}
-                        accessibilityLabel={t('map.markPowerHere')}
-                    >
-                        <Zap size={20} color={DS.ink} fill={DS.ink} />
-                        <Text style={styles.reportButtonText}>{t('map.powerOn')}</Text>
-                    </TouchableOpacity>
-                )}
+                {/* «Hay luz» está siempre, no solo en modo temporal (docs/design/modo-temporal.md, sección 2). */}
+                <TouchableOpacity
+                    style={[styles.reportButton, styles.powerButton]}
+                    onPress={() => setMarkOpen(true)}
+                    activeOpacity={0.85}
+                    accessibilityLabel={t('map.markPowerHere')}
+                >
+                    <Zap size={20} color={DS.ink} fill={DS.ink} />
+                    <Text style={styles.reportButtonText}>{t('map.powerOn')}</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                     style={styles.reportButton}
                     onPress={() => setChooserOpen(true)}
