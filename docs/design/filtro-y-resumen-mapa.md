@@ -45,6 +45,22 @@ cambio en una pantalla se ve enseguida en la otra.
   - prendido: `Mostrando resueltos · Ocultar resueltos`.
   - La acción (ámbar, 600) cambia la preferencia, también para el mapa.
 
+### Lista = mapa
+
+- La lista muestra exactamente los cortes que tienen marcador en el mapa. Pedido del
+  dueño, 13/12/2026: antes la lista tenía unas 50 filas y el mapa 2–3 marcadores.
+- Fuera de los dos: los cortes sin coordenadas y los que caen fuera de Paraguay
+  (geocodificación errada).
+- Las notas de medios (`source = twitter`, ver `averia-fuente-externa.md`) que caen en el
+  mismo punto (por ejemplo, el centro de Asunción) son un solo marcador y una sola fila:
+  queda la más nueva de ese punto y ese estado. Los cortes de la ANDE y los reportes de
+  vecinos no se juntan.
+- Lo de los medios sigue en el mapa y sigue alimentando el modo temporal
+  (`modo-temporal.md`): el scraper no cambia. Código: `mobile/src/map/mapOutages.ts`.
+- La lista sale apenas llegan cortes y reportes; `/status` (la línea de estado de la
+  fuente) se carga aparte y no frena el spinner. El mapa pide sus cuatro listas en
+  paralelo.
+
 ## 2. Resumen «Cerca tuyo»
 
 ![Con cortes](filtro-y-resumen-mapa/01-mapa-resueltos-ocultos.png)

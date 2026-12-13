@@ -112,3 +112,25 @@ async def test_persistent_5xx_gives_up_after_three_tries(transports):
 def test_retry_after_http_date_in_past_is_zero():
     resp = httpx.Response(429, headers={"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"})
     assert news_sources._retry_after_seconds(resp, default=5.0) == 0.0
+
+
+async def test_rss_summary_decodes_html_entities(monkeypatch):
+    """La bajada del RSS llega sin entidades HTML («&#8230;», «&nbsp;»)."""
+    from datetime import datetime, timezone
+    pub = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")
+    rss = f"""<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>
+<item><title>Corte de luz en Capiat&#225;</title><pubDate>{pub}</pubDate>
+<link>https://example.com/nota</link>
+<description><![CDATA[<p>La ANDE anuncia corte de luz en el barrio Cerrito&nbsp;de Capiat&aacute;, hay miles de familias &#8230;</p>]]></description>
+</item></channel></rss>""".encode()
+
+    async def fake_fetch(self, label, url):
+        return rss
+
+    monkeypatch.setattr(news_sources._Fetcher, "fetch", fake_fetch)
+    items = await news_sources._parse_rss("Prueba", "https://example.com/feed")
+    assert len(items) == 1
+    raw = items[0]["raw"]
+    assert "&" not in raw
+    assert raw.endswith("familias …")
+    assert "Cerrito de Capiatá" in raw

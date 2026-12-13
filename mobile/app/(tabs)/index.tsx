@@ -19,6 +19,7 @@ import { WhatsAppButton } from '../../src/share/WhatsAppButton';
 import { NEARBY_RADIUS_M, NearbyCounts, NearbySummary, countHazardsNearby, fetchNearbyCounts } from '../../src/map/NearbySummary';
 import { useShowResolved } from '../../src/utils/showResolved';
 import { reverseGeocode } from '../../src/utils/reverseGeocode';
+import { mapOutages } from '../../src/map/mapOutages';
 import { fetchHazards, Hazard, HAZARD_COLOR, isZone, ZONE_COLOR } from '../../src/hazards/api';
 import { HazardCard } from '../../src/hazards/HazardCard';
 import { HazardMarkerIcon } from '../../src/hazards/HazardMarker';
@@ -217,20 +218,25 @@ export default function MapScreen() {
 
     const fetchOutages = async () => {
         try {
-            let fetchedOutages: Outage[] = [];
-            let mappedReports: Outage[] = [];
+            // Los cuatro pedidos van en paralelo: antes iban uno detrás del otro
+            // y la primera carga esperaba la suma de los cuatro.
+            const [outagesRes, reportsRes, hazardsRes, hayLuzRes] = await Promise.allSettled([
+                apiClient.get<Outage[]>('/outages/'),
+                apiClient.get<any[]>('/reports/'),
+                fetchHazards(),
+                fetchHayLuz(),
+            ]);
 
-            try {
-                const outagesRes = await apiClient.get<Outage[]>('/outages/');
-                fetchedOutages = (outagesRes.data || []).filter(o => o.latitude && o.longitude);
-            } catch (err) {
-                console.warn('Error fetching official outages:', err);
+            let fetchedOutages: Outage[] = [];
+            if (outagesRes.status === 'fulfilled') {
+                fetchedOutages = outagesRes.value.data || [];
+            } else {
+                console.warn('Error fetching official outages:', outagesRes.reason);
             }
 
-            try {
-                const reportsRes = await apiClient.get<any[]>('/reports/');
-                mappedReports = (reportsRes.data || [])
-                    .filter(r => r.latitude && r.longitude)
+            let mappedReports: Outage[] = [];
+            if (reportsRes.status === 'fulfilled') {
+                mappedReports = (reportsRes.value.data || [])
                     .map(r => ({
                         id: r.id + 1000000,
                         source: OutageSource.CROWDSOURCE,
@@ -244,26 +250,27 @@ export default function MapScreen() {
                         // и /o/{id} для него вел бы на 404.
                         share_url: r.share_url ?? null,
                     }));
-            } catch (err) {
-                console.warn('Error fetching user reports:', err);
+            } else {
+                console.warn('Error fetching user reports:', reportsRes.reason);
             }
 
-            setOutages([...fetchedOutages, ...mappedReports]);
+            // La lista usa el mismo filtro: lo que está en el mapa está en la lista.
+            setOutages(mapOutages([...fetchedOutages, ...mappedReports]));
 
-            try {
-                const fetchedHazards = await fetchHazards();
+            if (hazardsRes.status === 'fulfilled') {
+                const fetchedHazards = hazardsRes.value;
                 setHazards(fetchedHazards);
                 // Si la elegida ya no está (se cerró o la quitaron), se cierra la tarjeta.
                 setSelectedHazard(prev => (prev ? fetchedHazards.find(h => h.id === prev.id) ?? null : null));
-            } catch (err) {
-                console.warn('Error fetching hazards:', err);
+            } else {
+                console.warn('Error fetching hazards:', hazardsRes.reason);
             }
-            try {
-                const list = await fetchHayLuz();
+            if (hayLuzRes.status === 'fulfilled') {
+                const list = hayLuzRes.value;
                 setHayLuz(list);
                 setSelectedHayLuz(prev => (prev ? list.find(r => r.id === prev.id) ?? null : null));
-            } catch (err) {
-                console.warn('Error fetching hay luz:', err);
+            } else {
+                console.warn('Error fetching hay luz:', hayLuzRes.reason);
             }
             setDataTick(t => t + 1);
         } catch (error) {
