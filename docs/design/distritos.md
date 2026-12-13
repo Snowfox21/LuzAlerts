@@ -32,6 +32,8 @@ Decisiones del dueño (13/12/2026):
   geoBoundaries y guarda dos versiones: completa (para ubicar puntos) y simplificada
   (~50 m de tolerancia, para dibujar). `source` dice de dónde salió cada distrito.
   Volver a correrla actualiza por nombre: los `id` y el historial se conservan.
+  Si al volver a correrla geoBoundaries no responde y ya hay distritos de esa fuente,
+  se corta sin tocar nada (borrarlos se llevaría su historia).
   También acepta archivos: `python -m app.districts_import file DEP.geojson DIST.geojson`.
 
 ### Tablas nuevas (migración `0016_distritos`)

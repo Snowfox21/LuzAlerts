@@ -11,7 +11,7 @@ from geoalchemy2 import WKTElement
 from sqlalchemy import select, text
 
 from app import districts as ds
-from app.districts_import import Feature, clean_department, clean_district, load, parse_overpass
+from app.districts_import import Feature, ImportAborted, clean_department, clean_district, load, parse_overpass
 from app.models import District, DistrictHourlyStat, Outage, OutageSource, OutageStatus, UserReport
 from app.routers.districts import clear_geo_cache
 
@@ -117,6 +117,25 @@ async def test_import_fills_missing_districts_from_other_source(db, districts):
     rows = dict((await db.execute(select(District.name, District.source))).all())
     assert rows == {"Oeste": "osm", "Este": "dgeec"}
     assert counts["filled_from_other_source"] == 1
+
+
+@pytest.mark.asyncio
+async def test_import_keeps_filled_districts_when_fill_source_fails(db, districts):
+    # La primera carga trae Este de la fuente de relleno, con historia.
+    await load(db, [Feature("Testland", "t:1", square(10, 10, 12, 12))],
+               [Feature("Oeste", "osm:r1", square(10, 10, 11, 12))], "osm",
+               fill_dists=[Feature("Este", "dgeec:2", square(11, 10, 12, 12))])
+    este_id = (await db.execute(select(District.id).where(District.name == "Este"))).scalar_one()
+    db.add(DistrictHourlyStat(district_id=este_id, hour=datetime(2026, 1, 1, 10), outage_minutes=30))
+    await db.commit()
+    # Se vuelve a importar y la fuente de relleno no responde: no se toca nada.
+    with pytest.raises(ImportAborted):
+        await load(db, [Feature("Testland", "t:1", square(10, 10, 12, 12))],
+                   [Feature("Oeste", "osm:r1", square(10, 10, 11, 12))], "osm", fill_failed=True)
+    await db.rollback()
+    rows = dict((await db.execute(select(District.name, District.source))).all())
+    assert rows == {"Oeste": "osm", "Este": "dgeec"}
+    assert (await db.execute(select(DistrictHourlyStat).where(DistrictHourlyStat.district_id == este_id))).scalar_one()
 
 
 @pytest.mark.asyncio

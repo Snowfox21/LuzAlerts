@@ -173,9 +173,25 @@ async def _stage(db: AsyncSession, table: str, feats: list[Feature], source: str
     await db.execute(text(f"DELETE FROM {table} WHERE geom IS NULL OR ST_IsEmpty(geom)"))
 
 
+class ImportAborted(RuntimeError):
+    """La importación no se hizo y la base quedó como estaba."""
+
+
 async def load(db: AsyncSession, deps: list[Feature], dists: list[Feature], source: str,
-               fill_dists: list[Feature] | None = None, fill_source: str = "dgeec") -> dict:
-    """Carga departamentos y distritos y los fusiona con lo que ya hay."""
+               fill_dists: list[Feature] | None = None, fill_source: str = "dgeec",
+               fill_failed: bool = False) -> dict:
+    """Carga departamentos y distritos y los fusiona con lo que ya hay.
+
+    fill_failed: la fuente de relleno no se pudo bajar. Si ya hay distritos de
+    esa fuente, no se toca nada: al borrarlos se iría su historia por hora.
+    """
+    if fill_failed:
+        kept = (await db.execute(
+            text("SELECT count(*) FROM districts WHERE source = :s"), {"s": fill_source})).scalar_one()
+        if kept:
+            raise ImportAborted(
+                f"No se pudo bajar {fill_source} y hay {kept} distritos de esa fuente; "
+                "no se toca nada para no perder su historia. Probá de nuevo más tarde.")
     await db.execute(text(
         "CREATE TEMP TABLE _imp_dep (name text, source_id text, source text, "
         "geom geometry(MultiPolygon, 4326)) ON COMMIT DROP"))
@@ -266,6 +282,7 @@ async def main(argv: list[str]) -> dict:
 
     mode = argv[0] if argv else "auto"
     fill = None
+    fill_failed = False
     if mode in ("auto", "osm"):
         deps, dists = await fetch_osm()
         source = "osm"
@@ -274,6 +291,7 @@ async def main(argv: list[str]) -> dict:
                 _, fill = await fetch_geoboundaries()
             except Exception as e:
                 logger.warning("geoBoundaries no disponible, sigo solo con OSM: %s", e)
+                fill_failed = True
     elif mode == "geoboundaries":
         deps, dists = await fetch_geoboundaries()
         source = "dgeec"
@@ -284,7 +302,10 @@ async def main(argv: list[str]) -> dict:
         raise SystemExit(__doc__)
     logger.info("Bajados: %s departamentos, %s distritos", len(deps), len(dists))
     async with AsyncSessionLocal() as db:
-        counts = await load(db, deps, dists, source, fill_dists=fill)
+        try:
+            counts = await load(db, deps, dists, source, fill_dists=fill, fill_failed=fill_failed)
+        except ImportAborted as e:
+            raise SystemExit(str(e))
     districts.clear_cache()
     clear_geo_cache()
     return counts
