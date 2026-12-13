@@ -103,7 +103,9 @@
     "legendPowerBack": "Bairros ou cidades onde a imprensa diz que a luz já voltou. A área é aproximada.",
     "legendHayLuz": "Um vizinho marcou. Se ninguém confirmar em 12 h, sai do mapa.",
     "legendZone": "Quedas e perigos na área, segundo a imprensa.",
-    "introBody": "Enquanto durar, também mostramos onde a luz já voltou, segundo a imprensa e os vizinhos. Se você tem luz, marque: seus vizinhos vão saber aonde ir para carregar o celular."
+    "introBody": "Enquanto durar, também mostramos onde a luz já voltou, segundo a imprensa e os vizinhos. Se você tem luz, marque: seus vizinhos vão saber aonde ir para carregar o celular.",
+    "since": "{{event}} · há {{time}}",
+    "zonesLeft": "Ainda há problemas em {{places}}."
   },
   "hayLuz": {
     "kicker": "TEM LUZ",

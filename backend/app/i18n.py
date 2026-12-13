@@ -44,6 +44,12 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Power has been restored in your area.",
         "pt-BR": "A energia foi restabelecida na sua área.",
     },
+    # Con la duración del corte de ANDE (contador-temporal.md): «9 h 40 min».
+    "push.restored.body_duration": {
+        "es": "Volvió la luz después de {time} de corte.",
+        "en": "Power is back after a {time} outage.",
+        "pt-BR": "A luz voltou depois de {time} de queda.",
+    },
     # Recordatorio antes de que venza un reporte (report_reminder.py)
     "push.reminder.title_sin_luz": {
         "es": "¿Sigue sin luz?",
@@ -198,6 +204,15 @@ def tr(locale: str | None, key: str, **params) -> str:
     entry = TEXTS[key]
     template = entry.get(normalize_locale(locale)) or entry[DEFAULT_LOCALE]
     return template.format(**params) if params else template
+
+
+def format_duration(minutes: float) -> str:
+    """Minutos → «43 min», «2 h 10 min», «5 h» (igual que la app, districts/format.ts)."""
+    m = max(1, round(minutes))
+    if m < 60:
+        return f"{m} min"
+    h, rest = divmod(m, 60)
+    return f"{h} h {rest} min" if rest else f"{h} h"
 
 
 def text_for(value: Localized, locale: str | None) -> str:

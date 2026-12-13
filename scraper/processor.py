@@ -120,6 +120,20 @@ def parse_time_range(horario_str: str, base_date: datetime) -> tuple[datetime | 
         
     return start, end
 
+def outage_minutes(start: datetime | None, end: datetime | None) -> float | None:
+    """Cuánto duró un corte de ANDE según su horario (las dos horas son locales).
+
+    Sin inicio o con un horario raro (fin antes del inicio, más de 3 días)
+    no hay número: el push dice solo que volvió la luz.
+    """
+    if start is None or end is None:
+        return None
+    minutes = (end - start).total_seconds() / 60
+    if minutes <= 0 or minutes > 3 * 24 * 60:
+        return None
+    return minutes
+
+
 async def mark_resolved_outages() -> None:
     """
     Finds outages whose scheduled_end has passed and status is still active/planned,
@@ -128,9 +142,9 @@ async def mark_resolved_outages() -> None:
     from app.database import AsyncSessionLocal
     from app.models import Outage, OutageStatus
     from app.notifications import (
-        RESOLVED_PUSH_BODY,
         RESOLVED_PUSH_TITLE,
         notify_users_near_outage,
+        resolved_push_body,
     )
     from sqlalchemy import select
 
@@ -149,22 +163,23 @@ async def mark_resolved_outages() -> None:
         if not candidates:
             return
 
-        notify_targets: list[tuple[float, float, str]] = []
+        notify_targets: list[tuple[float, float, str, float | None]] = []
         for outage in candidates:
             outage.status = OutageStatus.resolved
             outage.resolved_at = resolved_at
             if outage.latitude is not None and outage.longitude is not None:
-                notify_targets.append((outage.latitude, outage.longitude, outage.title))
+                notify_targets.append((outage.latitude, outage.longitude, outage.title,
+                                       outage_minutes(outage.scheduled_start, outage.scheduled_end)))
 
         await session.commit()
 
-        for lat, lon, title in notify_targets:
+        for lat, lon, title, minutes in notify_targets:
             await notify_users_near_outage(
                 session,
                 lat,
                 lon,
                 title=title,
-                body=RESOLVED_PUSH_BODY,
+                body=resolved_push_body(minutes),
                 push_title=RESOLVED_PUSH_TITLE,
                 resolved=True,
             )
