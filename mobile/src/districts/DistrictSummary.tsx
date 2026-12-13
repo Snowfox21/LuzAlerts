@@ -75,6 +75,8 @@ export function useDistrictPages(points: PlacePoint[], hours: DistrictHours, ref
             });
             const stats = await Promise.all(merged.map(m => fetchDistrictStats(m.district.id, hours).catch(() => null)));
             if (!alive) return;
+            // Sin números del distrito principal (sin red, API caída): queda «Cerca tuyo».
+            if (!stats[0]) { setState('none'); setPages([]); return; }
             setPages(merged.map((m, i) => ({ ...m, stats: stats[i] })));
             setState('ready');
         })();
