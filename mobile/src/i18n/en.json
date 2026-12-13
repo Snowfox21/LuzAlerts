@@ -704,5 +704,43 @@
     "shareText_one": "{{name}} ({{department}}): {{pct}} of the time with power in the last {{hours}} h, {{count}} outage · LuzAlerts",
     "shareText_other": "{{name}} ({{department}}): {{pct}} of the time with power in the last {{hours}} h, {{count}} outages · LuzAlerts",
     "footnote": "Outages come from ANDE, and the \"Power on\" and \"No power\" marks come from neighbors. The percentage is the share of time with no ANDE outage inside the district, not how much of the district has power. Borders © OpenStreetMap contributors (ODbL) and INE."
+  },
+  "phones": {
+    "title": "Useful phone numbers",
+    "settingsSub": "ANDE, emergencies and water",
+    "otherNumbers": "Other useful numbers",
+    "danger": "If you see a fallen cable or sparks, step away and call. Don't touch or move it.",
+    "group": {
+      "power": "Power",
+      "emergency": "Emergencies",
+      "water": "Water"
+    },
+    "ande": {
+      "name": "ANDE, faults",
+      "sub": "Outages, cables, poles"
+    },
+    "andeWhatsapp": {
+      "name": "ANDE on WhatsApp",
+      "sub": "Complaint with your NIS"
+    },
+    "emergency": {
+      "name": "Emergencies",
+      "sub": "Police, 911 system"
+    },
+    "firefighters": {
+      "name": "Firefighters",
+      "sub": "Fires, trees on cables"
+    },
+    "ambulance": {
+      "name": "Ambulance (SEME)",
+      "sub": "Medical emergencies"
+    },
+    "essap": {
+      "name": "ESSAP",
+      "sub": "If the water is out"
+    },
+    "note": "Nationwide numbers stored in the app: you can see them even without internet.",
+    "callA11y": "Call {{name}}, {{number}}",
+    "writeA11y": "Message {{name}}, {{number}}"
   }
 }

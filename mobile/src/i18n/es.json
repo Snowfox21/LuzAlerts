@@ -704,5 +704,43 @@
     "shareText_one": "{{name}} ({{department}}): {{pct}} del tiempo con luz en las últimas {{hours}} h, {{count}} corte · LuzAlerts",
     "shareText_other": "{{name}} ({{department}}): {{pct}} del tiempo con luz en las últimas {{hours}} h, {{count}} cortes · LuzAlerts",
     "footnote": "Los cortes salen de la ANDE y las marcas «Hay luz» y «Sin luz», de los vecinos. El porcentaje es la parte del tiempo sin ningún corte de la ANDE dentro del distrito, no qué parte del distrito tiene luz. Bordes © colaboradores de OpenStreetMap (ODbL) e INE."
+  },
+  "phones": {
+    "title": "Teléfonos útiles",
+    "settingsSub": "ANDE, emergencias y agua",
+    "otherNumbers": "Otros teléfonos útiles",
+    "danger": "Si ves un cable caído o chispas, alejate y llamá. No lo toques ni lo muevas.",
+    "group": {
+      "power": "Luz",
+      "emergency": "Emergencias",
+      "water": "Agua"
+    },
+    "ande": {
+      "name": "ANDE, averías",
+      "sub": "Cortes, cables, postes"
+    },
+    "andeWhatsapp": {
+      "name": "ANDE por WhatsApp",
+      "sub": "Reclamo con tu NIS"
+    },
+    "emergency": {
+      "name": "Emergencias",
+      "sub": "Policía, sistema 911"
+    },
+    "firefighters": {
+      "name": "Bomberos",
+      "sub": "Incendios, árboles sobre cables"
+    },
+    "ambulance": {
+      "name": "Ambulancia (SEME)",
+      "sub": "Emergencias médicas"
+    },
+    "essap": {
+      "name": "ESSAP",
+      "sub": "Si se cortó el agua"
+    },
+    "note": "Números nacionales, guardados en la app: se ven aunque no tengas internet.",
+    "callA11y": "Llamar a {{name}}, {{number}}",
+    "writeA11y": "Escribir a {{name}}, {{number}}"
   }
 }

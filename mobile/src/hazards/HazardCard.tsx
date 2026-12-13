@@ -9,6 +9,7 @@ import { DangerNote } from './DangerNote';
 import { categoryLabel, FlagReason, flagHazard, flagReasons, Hazard, HAZARD_BG, HAZARD_COLOR, HazardCategory, isMedia, isZone, markHazardSeen } from './api';
 import { dateLocale, t, useTranslation } from '../i18n';
 import { WhatsAppButton } from '../share/WhatsAppButton';
+import { router } from 'expo-router';
 import { whatsAppSendUrl } from '../share/shareReport';
 import { hasSeenHazard, rememberSeenHazard } from './seen';
 
@@ -124,6 +125,10 @@ function ZoneCard({ hazard }: { hazard: Hazard }) {
                 <WhatsAppButton label={t('common.share')} compact style={{ flex: 1 }}
                     onPress={() => Linking.openURL(whatsAppSendUrl(share)).catch(() => {})} />
             </View>
+            {/* Teléfonos útiles (docs/design/telefonos-utiles.md) */}
+            <TouchableOpacity style={styles.phones} onPress={() => router.push('/telefonos')} hitSlop={8} accessibilityRole="link">
+                <Text style={styles.phonesText}>{t('phones.otherNumbers')}</Text>
+            </TouchableOpacity>
         </View>
     );
 }
@@ -219,6 +224,10 @@ export function HazardCard({ hazard, onChange, large = false }: {
                     <Text style={styles.btnCallText}>{t('common.call160')}</Text>
                 </TouchableOpacity>
             </View>
+            {/* Teléfonos útiles (docs/design/telefonos-utiles.md) */}
+            <TouchableOpacity style={styles.phones} onPress={() => router.push('/telefonos')} hitSlop={8} accessibilityRole="link">
+                <Text style={styles.phonesText}>{t('phones.otherNumbers')}</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.flag} onPress={onFlag} hitSlop={8}>
                 <Flag size={12} color={DS.textMuted} />
                 <Text style={styles.flagText}>{media ? t('hazard.goneOrError') : t('hazard.reportPhoto')}</Text>
@@ -264,4 +273,6 @@ const styles = StyleSheet.create({
     zoneDangerText: { flex: 1, color: DS.textMid, fontSize: 12, lineHeight: 17 },
     flag: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
     flagText: { color: DS.textMuted, fontSize: 12 },
+    phones: { alignItems: 'center', paddingVertical: 2 },
+    phonesText: { color: DS.amber, fontSize: 13, fontWeight: '600' },
 });
