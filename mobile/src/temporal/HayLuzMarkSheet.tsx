@@ -8,7 +8,8 @@ import { DS } from '../components/DesignSystem';
 import { isWithinParaguay } from '../utils/homeZone';
 import { reverseGeocode } from '../utils/reverseGeocode';
 import { PowerMarkerIcon } from './PowerMarker';
-import { HayLuzReport, markHayLuz, POWER_COLOR } from './api';
+import { HayLuzReport, hayLuzPayload, markHayLuz, POWER_COLOR } from './api';
+import { enqueueReport, isNetworkError } from '../offline/queue';
 import { useTranslation } from '../i18n';
 
 /** «¿Tenés luz acá?»: marca la ubicación actual como «acá hay luz». */
@@ -53,6 +54,13 @@ export function HayLuzMarkSheet({ visible, onClose, onMarked }: {
             onMarked(r);
             onClose();
         } catch (e) {
+            // Sin señal: se guarda y se manda solo (docs/design/envio-sin-conexion.md).
+            if (isNetworkError(e)) {
+                await enqueueReport('hay_luz', await hayLuzPayload(point.latitude, point.longitude, comment), address);
+                onClose();
+                Alert.alert(t('offline.savedTitle'), t('offline.savedBodyHayLuz'));
+                return;
+            }
             const status = (e as { response?: { status?: number } })?.response?.status;
             Alert.alert(t('common.couldNot'), status === 429 ? t('hayLuz.tooMany') : t('common.checkConnection'));
         } finally {

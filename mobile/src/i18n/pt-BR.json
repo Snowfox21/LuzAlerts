@@ -744,5 +744,31 @@
     "note": "Números nacionais guardados no app: aparecem mesmo sem internet.",
     "callA11y": "Ligar para {{name}}, {{number}}",
     "writeA11y": "Escrever para {{name}}, {{number}}"
+  },
+  "offline": {
+    "savedTitle": "Guardamos seu aviso",
+    "savedBody": "Sem sinal. Seu aviso de «Sem luz» ficou no celular e enviamos sozinho assim que a conexão voltar. Ele aparece no mapa como «Esperando sinal».",
+    "savedBodyHayLuz": "Sem sinal. Seu aviso de «Tem luz» ficou no celular e enviamos sozinho assim que a conexão voltar.",
+    "pill_one": "Esperando sinal · {{count}} aviso guardado",
+    "pill_other": "Esperando sinal · {{count}} avisos guardados",
+    "sheetTitle": "Esperando sinal",
+    "count_one": "{{count}} aviso",
+    "count_other": "{{count}} avisos",
+    "noSignal": "Ainda sem conexão.",
+    "itemNote": "Tentamos toda vez que há sinal",
+    "kindSinLuz": "Sem luz",
+    "kindHayLuz": "Tem luz",
+    "deleteA11y": "Apagar o aviso guardado de «{{kind}}»",
+    "tryNow": "Tentar agora",
+    "sheetNote": "Ficam no celular por até 12 h, o mesmo que dura um aviso. Depois de 2 h, antes de enviar perguntamos se continua igual.",
+    "backTitle": "O sinal voltou",
+    "askSinLuz": "Você tem um aviso de «Sem luz» guardado das {{time}}, há {{hours}} h. Continua sem luz?",
+    "askHayLuz": "Você tem um aviso de «Tem luz» guardado das {{time}}, há {{hours}} h. Continua com luz?",
+    "yesSend": "Sim, enviar",
+    "noLongerSinLuz": "Já voltou, apagar",
+    "noLongerHayLuz": "Não mais, apagar",
+    "sentOne": "Seu aviso guardado das {{time}} já foi enviado.",
+    "sentMany_one": "{{count}} aviso guardado já foi enviado.",
+    "sentMany_other": "{{count}} avisos guardados já foram enviados."
   }
 }

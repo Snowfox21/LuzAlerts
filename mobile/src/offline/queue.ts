@@ -1,0 +1,142 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
+import apiClient from '../api/client';
+import { addMyReportId } from '../utils/myReports';
+
+/**
+ * Avisos guardados sin señal (docs/design/envio-sin-conexion.md).
+ *
+ * Un aviso «Sin luz» o «Hay luz» que no se pudo mandar por falta de conexión
+ * queda en el teléfono y se manda solo cuando vuelve la señal. Dura lo mismo
+ * que un aviso en el mapa (12 h); si tiene más de 2 h, antes de mandarlo se
+ * pregunta si sigue igual.
+ */
+export type QueuedKind = 'sin_luz' | 'hay_luz';
+
+export interface QueuedReport {
+    /** Id local, solo para la cola. */
+    key: string;
+    kind: QueuedKind;
+    /** Cuerpo de POST /reports/ tal cual, con device_id. */
+    payload: Record<string, unknown>;
+    /** Para mostrar: barrio, ciudad o calle. */
+    place: string | null;
+    /** Milisegundos (Date.now()) de cuando se quiso mandar. */
+    createdAt: number;
+}
+
+const KEY = 'luz.offlineQueue.v1';
+export const MAX_AGE_MS = 12 * 60 * 60 * 1000;
+export const ASK_AFTER_MS = 2 * 60 * 60 * 1000;
+
+let cache: QueuedReport[] | null = null;
+const listeners = new Set<(items: QueuedReport[]) => void>();
+
+async function load(): Promise<QueuedReport[]> {
+    if (cache) return cache;
+    try {
+        const raw = await AsyncStorage.getItem(KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        cache = Array.isArray(parsed) ? parsed : [];
+    } catch {
+        cache = [];
+    }
+    return cache;
+}
+
+async function save(items: QueuedReport[]) {
+    cache = items;
+    try { await AsyncStorage.setItem(KEY, JSON.stringify(items)); } catch {}
+    listeners.forEach(l => l(items));
+}
+
+/** Los guardados que todavía sirven; los de más de 12 h se borran. */
+export async function queuedReports(now = Date.now()): Promise<QueuedReport[]> {
+    const items = await load();
+    const alive = items.filter(i => now - i.createdAt < MAX_AGE_MS);
+    if (alive.length !== items.length) await save(alive);
+    return alive;
+}
+
+export function subscribeQueue(listener: (items: QueuedReport[]) => void): () => void {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+}
+
+export async function enqueueReport(kind: QueuedKind, payload: Record<string, unknown>, place: string | null): Promise<QueuedReport> {
+    const item: QueuedReport = {
+        key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        kind, payload, place, createdAt: Date.now(),
+    };
+    await save([...(await queuedReports()), item]);
+    return item;
+}
+
+export async function removeQueued(key: string) {
+    await save((await load()).filter(i => i.key !== key));
+}
+
+/** No hubo respuesta del servidor: sin señal, DNS, tiempo agotado. */
+export function isNetworkError(error: unknown): boolean {
+    return axios.isAxiosError(error) && !error.response;
+}
+
+/** Manda uno. true si salió o si el servidor lo rechazó para siempre (se borra). */
+async function sendOne(item: QueuedReport): Promise<'sent' | 'rejected' | 'offline' | 'later'> {
+    try {
+        if (item.kind === 'sin_luz') {
+            try { await apiClient.post('/users/', { device_id: item.payload.device_id }); } catch {}
+        }
+        const { data } = await apiClient.post<{ id?: number }>('/reports/', item.payload);
+        if (item.kind === 'sin_luz' && typeof data?.id === 'number') await addMyReportId(data.id);
+        return 'sent';
+    } catch (error) {
+        if (isNetworkError(error)) return 'offline';
+        const status = axios.isAxiosError(error) ? error.response?.status ?? 0 : 0;
+        // 429 o 5xx: probar más tarde. Otro 4xx no va a pasar nunca.
+        if (status === 429 || status >= 500) return 'later';
+        return 'rejected';
+    }
+}
+
+export interface FlushResult {
+    sent: QueuedReport[];
+    /** Más de 2 h guardados: esperan que la persona diga si sigue igual. */
+    toConfirm: QueuedReport[];
+    offline: boolean;
+}
+
+let flushing: Promise<FlushResult> | null = null;
+
+/**
+ * Manda lo guardado si hay señal. Los de más de 2 h no se mandan: vuelven en
+ * toConfirm para preguntar. Nunca corre dos veces a la vez.
+ */
+export function flushQueue(now = Date.now()): Promise<FlushResult> {
+    if (flushing) return flushing;
+    flushing = (async () => {
+        const result: FlushResult = { sent: [], toConfirm: [], offline: false };
+        const items = await queuedReports(now);
+        if (items.length === 0) return result;
+        for (const item of items) {
+            if (now - item.createdAt >= ASK_AFTER_MS) { result.toConfirm.push(item); continue; }
+            const r = await sendOne(item);
+            if (r === 'offline') { result.offline = true; break; }
+            if (r === 'sent') result.sent.push(item);
+            if (r === 'sent' || r === 'rejected') await removeQueued(item.key);
+        }
+        // Si no se probó ninguno (todos esperan respuesta), ver si hay señal antes de preguntar.
+        if (!result.offline && result.sent.length === 0 && result.toConfirm.length > 0) {
+            try { await apiClient.get('/status'); } catch (e) { if (isNetworkError(e)) result.offline = true; }
+        }
+        return result;
+    })().finally(() => { flushing = null; });
+    return flushing;
+}
+
+/** La persona dijo «Sí, mandarlo» a uno viejo. */
+export async function sendConfirmed(item: QueuedReport): Promise<'sent' | 'offline' | 'failed'> {
+    const r = await sendOne(item);
+    if (r === 'sent' || r === 'rejected') await removeQueued(item.key);
+    return r === 'sent' ? 'sent' : r === 'offline' ? 'offline' : 'failed';
+}

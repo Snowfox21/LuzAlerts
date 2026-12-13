@@ -29,6 +29,7 @@ import { fetchHayLuz, HayLuzReport, isPowerZone, markStormSeen, POWER_COLOR, sto
 import { PowerMarkerIcon } from '../../src/temporal/PowerMarker';
 import { TemporalSheet } from '../../src/temporal/TemporalIntro';
 import { HayLuzMarkSheet } from '../../src/temporal/HayLuzMarkSheet';
+import { OfflineQueue } from '../../src/offline/OfflineQueue';
 import { HayLuzCard } from '../../src/temporal/HayLuzCard';
 import { markNewsSeen, shouldShowNews } from '../../src/news/news';
 import { clearDeferred, isDeferred } from '../../src/utils/permissionsDeferred';
@@ -1108,6 +1109,9 @@ export default function MapScreen() {
                     </ScrollView>
                 </Animated.View>
             )}
+
+            {/* Avisos guardados sin señal (docs/design/envio-sin-conexion.md). */}
+            <OfflineQueue top={zoneBannerTop + (allZones.length > 0 ? 64 : 0)} onSent={fetchOutages} />
 
             {hazardTip && !newsOpen && !selectedHazard && !selectedOutage && !selectedDistrict && (
                 <View style={[styles.tip, { top: zoneBannerTop + (allZones.length > 0 ? 64 : 0) }]}>

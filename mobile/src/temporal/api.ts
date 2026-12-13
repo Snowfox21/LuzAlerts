@@ -62,11 +62,14 @@ export async function fetchHayLuz(): Promise<HayLuzReport[]> {
     return (data || []).filter(r => r.latitude && r.longitude);
 }
 
-export async function markHayLuz(latitude: number, longitude: number, comment: string): Promise<HayLuzReport> {
+/** Cuerpo de POST /reports/ para «Hay luz»; también lo guarda la cola sin señal. */
+export async function hayLuzPayload(latitude: number, longitude: number, comment: string) {
     const device_id = await getOrCreateDeviceId();
-    const { data } = await apiClient.post<HayLuzReport>('/reports/', {
-        device_id, latitude, longitude, kind: 'hay_luz', comment: comment.trim() || null,
-    });
+    return { device_id, latitude, longitude, kind: 'hay_luz', comment: comment.trim() || null };
+}
+
+export async function markHayLuz(latitude: number, longitude: number, comment: string): Promise<HayLuzReport> {
+    const { data } = await apiClient.post<HayLuzReport>('/reports/', await hayLuzPayload(latitude, longitude, comment));
     return data;
 }
 

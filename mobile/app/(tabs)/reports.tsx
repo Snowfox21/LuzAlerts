@@ -19,7 +19,7 @@ import {
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AlertTriangle, CheckCircle2, Info, LocateFixed, MapPin, RefreshCw, X } from 'lucide-react-native';
+import { AlertTriangle, CheckCircle2, Clock, Info, LocateFixed, MapPin, RefreshCw, X } from 'lucide-react-native';
 import apiClient from '../../src/api/client';
 import { confirmAndResolveReport } from '../../src/api/reports';
 import { SheetGrabber, useBackToClose, useSheetDrag } from '../../src/components/SheetGestures';
@@ -32,6 +32,7 @@ import { isWithinParaguay } from '../../src/utils/homeZone';
 import { contentColumn, DS, IconButton, PrimaryButton, ScreenHeader, SectionCard, sharedStyles } from '../../src/components/DesignSystem';
 import { ShareBlock } from '../../src/share/ShareBlock';
 import { t, useTranslation } from '../../src/i18n';
+import { enqueueReport, isNetworkError } from '../../src/offline/queue';
 
 interface Report {
     id: number;
@@ -75,6 +76,8 @@ export default function ReportsScreen() {
     const [submitting, setSubmitting] = useState(false);
     const [autofilling, setAutofilling] = useState(false);
     const [success, setSuccess] = useState(false);
+    // Sin señal: el aviso quedó guardado en el teléfono (docs/design/envio-sin-conexion.md).
+    const [queued, setQueued] = useState(false);
     // Метка, только что созданная на этом экране: из нее берем ссылку для шеринга
     const [createdReport, setCreatedReport] = useState<Report | null>(null);
     // Клавиатуру отрабатываем сами. KeyboardAvoidingView внутри Modal на
@@ -280,7 +283,7 @@ export default function ReportsScreen() {
                 await apiClient.post('/users/', { device_id: deviceId });
             } catch {}
 
-            const created = await apiClient.post<Report>('/reports/', {
+            const payload = {
                 device_id: deviceId,
                 latitude: coords?.lat || null,
                 longitude: coords?.lon || null,
@@ -290,7 +293,18 @@ export default function ReportsScreen() {
                 street: address.street.trim() || null,
                 house: address.house.trim() || null,
                 comment: comment.trim() || 'Corte reportado desde la app móvil',
-            });
+            };
+            let created;
+            try {
+                created = await apiClient.post<Report>('/reports/', payload);
+            } catch (error) {
+                // Sin señal: se guarda y se manda solo (docs/design/envio-sin-conexion.md).
+                if (!isNetworkError(error)) throw error;
+                await enqueueReport('sin_luz', payload, payload.barrio || payload.city || payload.street);
+                setQueued(true);
+                setModalVisible(false);
+                return;
+            }
 
             // Сервер не отдает device_id, поэтому автора помним локально
             if (typeof created.data?.id === 'number') {
@@ -308,6 +322,23 @@ export default function ReportsScreen() {
             setSubmitting(false);
         }
     };
+
+    if (queued) {
+        const dismissQueued = () => {
+            setQueued(false);
+            router.navigate('/(tabs)/');
+        };
+        return (
+            <ScrollView style={sharedStyles.screen} contentContainerStyle={[styles.successScroll, styles.success]}>
+                <View style={[styles.successIcon, styles.queuedIcon]}>
+                    <Clock size={52} color={DS.violetLight} />
+                </View>
+                <Text style={styles.successTitle}>{t('offline.savedTitle')}</Text>
+                <Text style={styles.successBody}>{t('offline.savedBody')}</Text>
+                <PrimaryButton label={t('common.done')} style={styles.successButton} onPress={dismissQueued} />
+            </ScrollView>
+        );
+    }
 
     if (success) {
         const shareUrl = createdReport?.share_url ?? null;
@@ -966,6 +997,9 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         backgroundColor: 'rgba(34,197,94,0.15)',
         marginBottom: 24,
+    },
+    queuedIcon: {
+        backgroundColor: 'rgba(168,85,247,0.15)',
     },
     successTitle: {
         color: DS.text,
