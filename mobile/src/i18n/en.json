@@ -772,10 +772,45 @@
     "sentMany_one": "{{count}} saved report was sent.",
     "sentMany_other": "{{count}} saved reports were sent."
   },
+  "good": {
+    "title": "Good news",
+    "lastHour": "Last hour",
+    "today": "Today",
+    "summaryHour_one": "Power came back in {{count}} place in the last hour",
+    "summaryHour_other": "Power came back in {{count}} places in the last hour",
+    "summaryDay_one": "Power came back in {{count}} place today",
+    "summaryDay_other": "Power came back in {{count}} places today",
+    "strip_one": "Power came back in {{count}} place",
+    "strip_other": "Power came back in {{count}} places",
+    "restored": "ANDE closed the outage",
+    "restoredAfter": "ANDE closed the outage, it lasted {{time}}",
+    "powerZone": "Area marked as powered after the storm",
+    "somePlace": "An unnamed place",
+    "emptyHour": "No good news in the last hour yet",
+    "emptyDay": "No good news today yet",
+    "emptyBody": "When ANDE ends an outage or neighbors say power is back, it shows up here.",
+    "loadError": "We couldn't load the good news.",
+    "note": "Comes from outages ANDE marks as over, neighbors' “Power on” reports and powered areas during storms.",
+    "districtTitle": "The good part in {{name}}",
+    "districtRestored": "Power came back in {{places}}.",
+    "districtBetter": "{{points}} points better than the previous period.",
+    "districtNeighbors_one": "{{count}} neighbor said power is on.",
+    "districtNeighbors_other": "{{count}} neighbors said power is on.",
+    "stripSub": "In the last hour",
+    "titleRestored": "Power is back in {{place}}",
+    "titleNeighbors_one": "{{count}} neighbor says power is on in {{place}}",
+    "titleNeighbors_other": "{{count}} neighbors say power is on in {{place}}",
+    "titlePowerZone": "Power is on in {{place}}",
+    "neighborsDetail": "Neighbors' “Power on” reports"
+  },
   "freshness": {
     "lastReport": "Last report",
     "removesIn": "Removed in {{n}} h unless someone else confirms it.",
     "removesSoon": "Removed in less than 1 h unless someone else confirms it.",
     "maybeBack": "Power may already be back."
+  },
+  "cluster": {
+    "a11y_one": "{{count}} report grouped. Tap to zoom in.",
+    "a11y_other": "{{count}} reports grouped. Tap to zoom in."
   }
 }

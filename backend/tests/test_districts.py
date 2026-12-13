@@ -200,6 +200,9 @@ async def test_stats_endpoint(db, client, districts):
     assert s["now"] == {"active": 1, "planned": 1, "reports": 0, "hazards": 0}
     assert len(s["buckets"]) == 24 and s["buckets"][-1]["outage_minutes"] == 60
     assert s["top_barrios"] == [{"name": "Centro", "outages": 2, "outage_minutes": 180}]
+    # Lo bueno (buenas-noticias.md): se cerró un corte en Centro; frente a las 24 h anteriores, empeoró.
+    assert s["good"]["restored_barrios"] == ["Centro"]
+    assert -13 <= s["good"]["pct_change"] <= -12
 
     s1 = (await client.get(f"/districts/{oeste}/stats?hours=1")).json()
     assert s1["pct_powered"] == 0 and len(s1["buckets"]) == 12

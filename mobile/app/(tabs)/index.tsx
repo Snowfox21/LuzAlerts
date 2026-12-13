@@ -30,6 +30,8 @@ import { PowerMarkerIcon } from '../../src/temporal/PowerMarker';
 import { TemporalSheet } from '../../src/temporal/TemporalIntro';
 import { HayLuzMarkSheet } from '../../src/temporal/HayLuzMarkSheet';
 import { OfflineQueue } from '../../src/offline/OfflineQueue';
+import { ClusterKind, ClusterPoint, clusterPoints, MarkerCluster, ViewCamera, zoomRegion } from '../../src/map/cluster';
+import { ClusterBubble } from '../../src/map/ClusterBubble';
 import { HayLuzCard } from '../../src/temporal/HayLuzCard';
 import { markNewsSeen, shouldShowNews } from '../../src/news/news';
 import { clearDeferred, isDeferred } from '../../src/utils/permissionsDeferred';
@@ -140,6 +142,8 @@ export default function MapScreen() {
     const [hazardTip, setHazardTip] = useState<Hazard | null>(null);
     useEffect(() => { shouldShowNews().then(setNewsOpen); }, []);
     const [savedRegion, setSavedRegion] = useState<Region>(ASUNCION);
+    // Giro e inclinación del mapa: cambian cuánto se pisan los marcadores en pantalla.
+    const [camera, setCamera] = useState<ViewCamera>({ heading: 0, pitch: 0 });
     const [sheetHeight, setSheetHeight] = useState(0);
     // на Android битмап кастомного маркера снимается сразу, до раскладки вложенной View,
     // поэтому первое время после монтирования и после обновления списка трекаем изменения
@@ -412,6 +416,35 @@ export default function MapScreen() {
         () => (showResolved ? outages : outages.filter(o => o.status !== OutageStatus.RESOLVED)),
         [outages, showResolved],
     );
+
+    // Marcadores que se pisan van juntos en una burbuja (docs/design/agrupar-marcadores.md).
+    // Las zonas del temporal, tu punto y el marcador elegido nunca se agrupan.
+    const { clusters, hidden: clustered } = useMemo(() => {
+        const points: ClusterPoint[] = [];
+        visibleOutages.forEach(o => {
+            const kind: ClusterKind = o.source === OutageSource.CROWDSOURCE ? 'crowd'
+                : o.status === OutageStatus.PLANNED ? 'planned'
+                : o.status === OutageStatus.RESOLVED ? 'power' : 'active';
+            points.push({ key: `o${o.id}`, latitude: o.latitude!, longitude: o.longitude!, kind });
+        });
+        hayLuz.forEach(r => points.push({ key: `l${r.id}`, latitude: r.latitude, longitude: r.longitude, kind: 'power' }));
+        hazards.forEach(h => {
+            if (isZone(h) || isPowerZone(h)) return;
+            points.push({ key: `h${h.id}`, latitude: h.latitude, longitude: h.longitude, kind: h.kind === 'power' ? 'power' : 'hazard' });
+        });
+        const keep = new Set<string>();
+        if (selectedOutage) keep.add(`o${selectedOutage.id}`);
+        if (selectedHayLuz) keep.add(`l${selectedHayLuz.id}`);
+        if (selectedHazard) keep.add(`h${selectedHazard.id}`);
+        return clusterPoints(points, savedRegion, { width: windowWidth, height: windowHeight }, MARKER_SQUARE * 1.1, keep, camera);
+    }, [visibleOutages, hayLuz, hazards, savedRegion, camera, windowWidth, windowHeight, selectedOutage, selectedHayLuz, selectedHazard]);
+    const clusterSig = useMemo(() => clusters.map(c => c.key).join('|'), [clusters]);
+
+    const openCluster = (c: MarkerCluster) => {
+        const region = zoomRegion(c, savedRegionRef.current);
+        saveRegion(region);
+        mapRef.current?.animateToRegion(region, 500);
+    };
     // «Cerca tuyo» sigue al punto en vivo, pero solo si el punto ya era del GPS
     // (o no había ninguno) y te moviste más de LIVE_POINT_MIN_MOVE_M.
     useEffect(() => {
@@ -566,7 +599,7 @@ export default function MapScreen() {
             if (secondFrame) cancelAnimationFrame(secondFrame);
             if (captureTimer) clearTimeout(captureTimer);
         };
-    }, [visibleOutages, hazards, isFocused, mapEpoch, selectedId, selectedHazard?.id]);
+    }, [visibleOutages, hazards, hayLuz, clusterSig, isFocused, mapEpoch, selectedId, selectedHazard?.id]);
 
     // центрируем только когда карта реально смонтирована и готова, иначе анимация уходит в никуда
     const applyFocus = useCallback(() => {
@@ -703,6 +736,12 @@ export default function MapScreen() {
                         setCenteredOnMe(false);
                     }
                     saveRegion(region);
+                    mapRef.current?.getCamera?.()
+                        .then(c => setCamera(prev => {
+                            const next = { heading: c?.heading ?? 0, pitch: c?.pitch ?? 0 };
+                            return Math.abs(prev.heading - next.heading) < 1 && Math.abs(prev.pitch - next.pitch) < 1 ? prev : next;
+                        }))
+                        .catch(() => {});
                 }}
                 onMapReady={() => {
                     mapReadyRef.current = true;
@@ -744,6 +783,7 @@ export default function MapScreen() {
                 rotateEnabled
             >
                 {visibleOutages.map(outage => {
+                    if (clustered.has(`o${outage.id}`)) return null;
                     const meta = statusMeta(outage.status, outage.source);
                     const selected = selectedOutage?.id === outage.id;
                     // Avisos de vecinos: se apagan con la edad (docs/design/frescura.md).
@@ -828,6 +868,7 @@ export default function MapScreen() {
                     las zonas, debajo de los marcadores. */}
                 {liveFix && <UserLocationMarker fix={liveFix} stale={live.stale} epoch={mapEpoch} />}
                 {hayLuz.map(r => {
+                    if (clustered.has(`l${r.id}`)) return null;
                     const hayFresh = freshness(r.last_confirmed_at, r.created_at);
                     const hayOn = selectedHayLuz?.id === r.id;
                     return (
@@ -854,6 +895,7 @@ export default function MapScreen() {
                     );
                 })}
                 {hazards.map(hazard => {
+                    if (clustered.has(`h${hazard.id}`)) return null;
                     const selected = selectedHazard?.id === hazard.id;
                     return (
                         <Marker
@@ -883,6 +925,24 @@ export default function MapScreen() {
                         </Marker>
                     );
                 })}
+                {clusters.map(c => (
+                    <Marker
+                        key={c.key}
+                        coordinate={{ latitude: c.latitude, longitude: c.longitude }}
+                        anchor={{ x: 0.5, y: 0.5 }}
+                        centerOffset={{ x: 0, y: 0 }}
+                        tracksViewChanges={tracksChanges}
+                        accessibilityLabel={t('cluster.a11y', { count: c.count })}
+                        onPress={e => {
+                            e.stopPropagation();
+                            openCluster(c);
+                        }}
+                    >
+                        <View style={styles.markerWrap}>
+                            <ClusterBubble cluster={c} size={MARKER_BOX - 2} />
+                        </View>
+                    </Marker>
+                ))}
             </MapView>
 
             <View style={[styles.topBar, { paddingTop: top + 4 }]} onLayout={e => setTopBarHeight(e.nativeEvent.layout.height)}>

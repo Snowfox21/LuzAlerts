@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronRight, Share2, Trophy } from 'lucide-react-native';
+import { Check, ChevronRight, Share2, Trophy, Zap } from 'lucide-react-native';
 
 import { contentColumn, DS } from '../../src/components/DesignSystem';
 import { useTranslation } from '../../src/i18n';
@@ -9,7 +9,7 @@ import {
     DistrictHours, DistrictStats, fetchDistrictStats, getDistrictHours, saveDistrictHours,
 } from '../../src/districts/api';
 import { NowPills, PeriodChips } from '../../src/districts/DistrictParts';
-import { formatDuration } from '../../src/districts/format';
+import { formatDuration, formatNumber } from '../../src/districts/format';
 import { formatPct, pctColor } from '../../src/districts/scale';
 
 /** Estadística de un distrito (docs/design/distritos.md, «Pantalla del distrito»). */
@@ -112,6 +112,7 @@ export default function DistrictScreen() {
                                 sub={t('districts.metricNeighborsSub', { hours: s.hours })} />
                         </View>
                         <Chart stats={s} />
+                        <GoodBlock stats={s} />
                         {s.top_barrios.length > 0 && (
                             <View style={styles.panel}>
                                 <Text style={styles.panelTitle}>{t('districts.topBarrios')}</Text>
@@ -134,6 +135,37 @@ export default function DistrictScreen() {
                 </TouchableOpacity>
                 <Text style={styles.footnote}>{t('districts.footnote')}</Text>
             </ScrollView>
+        </View>
+    );
+}
+
+/** «Lo bueno» del distrito (docs/design/buenas-noticias.md): solo si hay algo bueno que decir. */
+function GoodBlock({ stats }: { stats: DistrictStats }) {
+    const { t } = useTranslation();
+    const good = stats.good;
+    const lines: string[] = [];
+    if (good && good.restored_barrios.length > 0) {
+        lines.push(t('good.districtRestored', { places: good.restored_barrios.join(', ') }));
+    }
+    if (good && good.pct_change >= 1) {
+        lines.push(t('good.districtBetter', { points: formatNumber(good.pct_change) }));
+    }
+    if (stats.reports_hay_luz > 0) {
+        lines.push(t('good.districtNeighbors', { count: stats.reports_hay_luz }));
+    }
+    if (lines.length === 0) return null;
+    return (
+        <View style={[styles.panel, styles.goodPanel]}>
+            <View style={styles.goodTitleRow}>
+                <Zap size={16} color={DS.greenLight} />
+                <Text style={styles.goodTitle}>{t('good.districtTitle', { name: stats.name })}</Text>
+            </View>
+            {lines.map(line => (
+                <View key={line} style={styles.goodLine}>
+                    <Check size={15} color={DS.greenLight} />
+                    <Text style={styles.goodLineText}>{line}</Text>
+                </View>
+            ))}
         </View>
     );
 }
@@ -193,6 +225,11 @@ const styles = StyleSheet.create({
     metric: { flexBasis: '48%', flexGrow: 1, backgroundColor: DS.surface, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12 },
     metricValue: { fontSize: 22, fontWeight: '700' },
     metricSub: { color: DS.textMuted, fontSize: 12, marginTop: 2 },
+    goodPanel: { backgroundColor: 'rgba(34,197,94,0.10)', borderWidth: 1, borderColor: 'rgba(74,222,128,0.4)', gap: 6 },
+    goodTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    goodTitle: { color: DS.greenLight, fontSize: 14, fontWeight: '700', flexShrink: 1 },
+    goodLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+    goodLineText: { color: DS.text, fontSize: 13, lineHeight: 18, flex: 1 },
     panelTitle: { color: DS.textMid, fontSize: 13, fontWeight: '600' },
     bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: BAR_MAX },
     bar: { flex: 1, borderRadius: 2 },

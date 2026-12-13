@@ -772,10 +772,45 @@
     "sentMany_one": "{{count}} aviso guardado já foi enviado.",
     "sentMany_other": "{{count}} avisos guardados já foram enviados."
   },
+  "good": {
+    "title": "Boas notícias",
+    "lastHour": "Última hora",
+    "today": "Hoje",
+    "summaryHour_one": "A luz voltou em {{count}} lugar na última hora",
+    "summaryHour_other": "A luz voltou em {{count}} lugares na última hora",
+    "summaryDay_one": "A luz voltou em {{count}} lugar hoje",
+    "summaryDay_other": "A luz voltou em {{count}} lugares hoje",
+    "strip_one": "A luz voltou em {{count}} lugar",
+    "strip_other": "A luz voltou em {{count}} lugares",
+    "restored": "A ANDE encerrou a queda",
+    "restoredAfter": "A ANDE encerrou a queda, durou {{time}}",
+    "powerZone": "Área marcada com luz depois do temporal",
+    "somePlace": "Um lugar sem nome",
+    "emptyHour": "Ainda não há boas notícias na última hora",
+    "emptyDay": "Ainda não há boas notícias hoje",
+    "emptyBody": "Quando a ANDE encerrar uma queda ou os vizinhos avisarem que a luz voltou, aparece aqui.",
+    "loadError": "Não conseguimos carregar as boas notícias.",
+    "note": "Vem das quedas que a ANDE dá por encerradas, dos avisos «Tem luz» dos vizinhos e das áreas com luz durante temporais.",
+    "districtTitle": "O lado bom em {{name}}",
+    "districtRestored": "A luz voltou em {{places}}.",
+    "districtBetter": "Melhorou {{points}} pontos em relação ao período anterior.",
+    "districtNeighbors_one": "{{count}} vizinho avisou que tem luz.",
+    "districtNeighbors_other": "{{count}} vizinhos avisaram que tem luz.",
+    "stripSub": "Na última hora",
+    "titleRestored": "A luz voltou em {{place}}",
+    "titleNeighbors_one": "{{count}} vizinho diz que tem luz em {{place}}",
+    "titleNeighbors_other": "{{count}} vizinhos dizem que tem luz em {{place}}",
+    "titlePowerZone": "Tem luz em {{place}}",
+    "neighborsDetail": "Avisos «Tem luz» dos vizinhos"
+  },
   "freshness": {
     "lastReport": "Último aviso",
     "removesIn": "Sai do mapa em {{n}} h se ninguém mais confirmar.",
     "removesSoon": "Sai do mapa em menos de 1 h se ninguém mais confirmar.",
     "maybeBack": "Pode ser que a luz já tenha voltado."
+  },
+  "cluster": {
+    "a11y_one": "{{count}} aviso agrupado. Toque para aproximar.",
+    "a11y_other": "{{count}} avisos agrupados. Toque para aproximar."
   }
 }
