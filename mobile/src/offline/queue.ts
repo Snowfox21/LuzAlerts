@@ -54,7 +54,7 @@ async function save(items: QueuedReport[]) {
 export async function queuedReports(now = Date.now()): Promise<QueuedReport[]> {
     const items = await load();
     const alive = items.filter(i => now - i.createdAt < MAX_AGE_MS);
-    if (alive.length !== items.length) await save(alive);
+    if (alive.length !== items.length) await mutate(list => list.filter(i => now - i.createdAt < MAX_AGE_MS));
     return alive;
 }
 
@@ -63,26 +63,46 @@ export function subscribeQueue(listener: (items: QueuedReport[]) => void): () =>
     return () => { listeners.delete(listener); };
 }
 
+// Los cambios a la cola van en fila: dos que se pisan no se borran lo que hizo el otro.
+let chain: Promise<unknown> = Promise.resolve();
+function mutate(fn: (items: QueuedReport[]) => QueuedReport[]): Promise<void> {
+    const run = chain.then(async () => { await save(fn(await load())); });
+    chain = run.catch(() => {});
+    return run;
+}
+
 export async function enqueueReport(kind: QueuedKind, payload: Record<string, unknown>, place: string | null): Promise<QueuedReport> {
     const item: QueuedReport = {
         key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         kind, payload, place, createdAt: Date.now(),
     };
-    await save([...(await queuedReports()), item]);
+    await mutate(items => [...items.filter(i => Date.now() - i.createdAt < MAX_AGE_MS), item]);
     return item;
 }
 
-export async function removeQueued(key: string) {
-    await save((await load()).filter(i => i.key !== key));
+export function removeQueued(key: string): Promise<void> {
+    return mutate(items => items.filter(i => i.key !== key));
 }
+
+/** «Eliminar mis datos»: lo guardado sin señal también se borra. */
+export function clearQueue(): Promise<void> {
+    return mutate(() => []);
+}
+
+const isQueued = async (key: string) => (await load()).some(i => i.key === key);
 
 /** No hubo respuesta del servidor: sin señal, DNS, tiempo agotado. */
 export function isNetworkError(error: unknown): boolean {
     return axios.isAxiosError(error) && !error.response;
 }
 
-/** Manda uno. true si salió o si el servidor lo rechazó para siempre (se borra). */
-async function sendOne(item: QueuedReport): Promise<'sent' | 'rejected' | 'offline' | 'later'> {
+// Claves que se están mandando ahora: el mismo aviso nunca sale dos veces a la vez.
+const sending = new Set<string>();
+
+/** Manda uno. 'busy' si ya se está mandando o si se borró de la cola mientras tanto. */
+async function sendOne(item: QueuedReport): Promise<'sent' | 'rejected' | 'offline' | 'later' | 'busy'> {
+    if (sending.has(item.key) || !(await isQueued(item.key))) return 'busy';
+    sending.add(item.key);
     try {
         if (item.kind === 'sin_luz') {
             try { await apiClient.post('/users/', { device_id: item.payload.device_id }); } catch {}
@@ -96,6 +116,8 @@ async function sendOne(item: QueuedReport): Promise<'sent' | 'rejected' | 'offli
         // 429 o 5xx: probar más tarde. Otro 4xx no va a pasar nunca.
         if (status === 429 || status >= 500) return 'later';
         return 'rejected';
+    } finally {
+        sending.delete(item.key);
     }
 }
 
@@ -135,8 +157,8 @@ export function flushQueue(now = Date.now()): Promise<FlushResult> {
 }
 
 /** La persona dijo «Sí, mandarlo» a uno viejo. */
-export async function sendConfirmed(item: QueuedReport): Promise<'sent' | 'offline' | 'failed'> {
+export async function sendConfirmed(item: QueuedReport): Promise<'sent' | 'offline' | 'failed' | 'busy'> {
     const r = await sendOne(item);
     if (r === 'sent' || r === 'rejected') await removeQueued(item.key);
-    return r === 'sent' ? 'sent' : r === 'offline' ? 'offline' : 'failed';
+    return r === 'sent' ? 'sent' : r === 'offline' ? 'offline' : r === 'busy' ? 'busy' : 'failed';
 }

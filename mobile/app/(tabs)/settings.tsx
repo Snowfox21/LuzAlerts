@@ -36,6 +36,7 @@ import { NisField } from '../../src/ande/NisField';
 import { LanguagePicker } from '../../src/i18n/LanguagePicker';
 import { fetchCounts, forgetSession, getModToken, isUnauthorized } from '../../src/moderation/api';
 import { useTranslation } from '../../src/i18n';
+import { clearQueue } from '../../src/offline/queue';
 
 // Entrada oculta a la moderación (docs/design/moderacion.md): 7 toques
 // seguidos en la versión, sin pista. La seguridad la pone el servidor.
@@ -180,6 +181,8 @@ export default function SettingsScreen() {
             await apiClient.delete(`/users/${id}/data`);
             await forgetCorroborationPoints();
             await AsyncStorage.multiRemove(LOCAL_DATA_KEYS).catch(() => {});
+            // Lo guardado sin señal también (docs/design/envio-sin-conexion.md).
+            await clearQueue().catch(() => {});
             await resetDeviceId();
             setPlacesCount(0);
             setPrefs(DEFAULT_PREFS);

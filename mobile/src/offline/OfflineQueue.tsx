@@ -83,19 +83,27 @@ export function OfflineQueue({ top, onSent }: { top: number; onSent: () => void 
     useEffect(() => { if (items.length === 0) setOpen(false); }, [items.length]);
 
     const current = confirm[0];
+    // Mientras se manda la respuesta, los dos botones quedan quietos: un doble toque no manda dos veces.
+    const [answering, setAnswering] = useState(false);
     const answer = async (send: boolean) => {
-        if (!current) return;
-        if (send) {
-            const r = await sendConfirmed(current);
-            if (r === 'sent') { setDone(t('offline.sentOne', { time: hhmm(current.createdAt) })); onSentRef.current(); }
-            if (r === 'offline') { setOffline(true); setConfirm([]); return; }
-        } else {
-            await removeQueued(current.key);
+        if (!current || answering) return;
+        setAnswering(true);
+        try {
+            if (send) {
+                const r = await sendConfirmed(current);
+                if (r === 'sent') { setDone(t('offline.sentOne', { time: hhmm(current.createdAt) })); onSentRef.current(); }
+                if (r === 'offline') { setOffline(true); setConfirm([]); return; }
+            } else {
+                await removeQueued(current.key);
+            }
+            setConfirm(list => list.filter(i => i.key !== current.key));
+        } finally {
+            setAnswering(false);
         }
-        setConfirm(list => list.slice(1));
     };
 
     const later = () => {
+        if (answering) return;
         if (current) skipped.current.add(current.key);
         setConfirm(list => list.slice(1));
     };
@@ -166,10 +174,11 @@ export function OfflineQueue({ top, onSent }: { top: number; onSent: () => void 
                                     time: hhmm(current.createdAt), hours: hoursAgo(current.createdAt),
                                 })}
                             </Text>
-                            <TouchableOpacity style={styles.primary} onPress={() => answer(true)} accessibilityRole="button">
+                            <TouchableOpacity style={[styles.primary, answering && { opacity: 0.7 }]} onPress={() => answer(true)} disabled={answering} accessibilityRole="button">
+                                {answering ? <ActivityIndicator color={DS.ink} /> : null}
                                 <Text style={styles.primaryText}>{t('offline.yesSend')}</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity style={styles.secondary} onPress={() => answer(false)} accessibilityRole="button">
+                            <TouchableOpacity style={[styles.secondary, answering && { opacity: 0.5 }]} onPress={() => answer(false)} disabled={answering} accessibilityRole="button">
                                 <Text style={styles.secondaryText}>{t(current.kind === 'hay_luz' ? 'offline.noLongerHayLuz' : 'offline.noLongerSinLuz')}</Text>
                             </TouchableOpacity>
                         </View>
