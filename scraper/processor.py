@@ -339,6 +339,10 @@ async def normalize_and_save_outages(raw_outages: list[dict[str, Any]]) -> dict[
                 )
             existing = (await session.execute(dedup_stmt)).scalars().first()
             if existing:
+                # Notas guardadas antes de decodificar las entidades HTML: se corrige
+                # el texto si la nota sigue en el feed. No es un corte nuevo, no avisa.
+                if outage_source == OutageSource.twitter and raw_text and existing.description != raw_text:
+                    existing.description = raw_text
                 continue
 
             # Geocoding: try a priority-ordered chain of progressively simpler

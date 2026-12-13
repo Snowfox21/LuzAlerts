@@ -21,6 +21,7 @@ name is carried in the title. Precision is lower than ANDE — free-text article
 rarely give an exact zona/horario — so these are redundancy, not a replacement.
 """
 import asyncio
+import html
 import logging
 import os
 import re
@@ -290,8 +291,11 @@ async def _parse_rss(outlet: str, url: str) -> list[dict]:
     cutoff = datetime.now(timezone.utc) - timedelta(days=_MAX_AGE_DAYS)
     out: list[dict] = []
     for e in feed.entries:
-        title = getattr(e, "title", "") or ""
-        summary = re.sub(r"<[^>]+>", " ", getattr(e, "summary", "") or "")
+        title = html.unescape(getattr(e, "title", "") or "")
+        # La bajada del RSS viene en HTML: además de las etiquetas, las entidades
+        # («&#8230;», «&nbsp;») llegaban tal cual a la app.
+        summary = html.unescape(re.sub(r"<[^>]+>", " ", getattr(e, "summary", "") or ""))
+        summary = re.sub(r"\s+", " ", summary).strip()
         if not _keep(f"{title}. {summary}"):
             continue
         pub = _entry_datetime(e)

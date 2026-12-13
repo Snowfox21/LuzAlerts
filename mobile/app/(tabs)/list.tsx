@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { CheckCircle2, Navigation, Settings, Zap } from 'lucide-react-native';
 import { Outage, OutageSource, OutageStatus } from '../../src/api/types';
 import apiClient from '../../src/api/client';
+import { mapOutages } from '../../src/map/mapOutages';
 import { OutageCard } from '../../src/components/OutageCard';
 import { CHROME_MAX_FONT_SCALE, DS, IconButton, ScreenHeader, sharedStyles } from '../../src/components/DesignSystem';
 import { parseApiDate } from '../../src/utils/date';
@@ -80,20 +81,27 @@ export default function ListScreen() {
     const twoPane = width >= TWO_PANE_MIN_WIDTH;
 
     const fetchOutages = async () => {
+        // /status va aparte y no frena la lista: el spinner espera solo cortes y reportes.
+        apiClient.get<SystemStatus>('/status')
+            .then(res => setSystemStatus(res.data ?? null))
+            .catch(err => console.warn('Error fetching system status:', err));
         try {
-            let fetchedOutages: Outage[] = [];
-            let mappedReports: Outage[] = [];
+            // Los dos pedidos van en paralelo: antes iban uno detrás del otro.
+            const [outagesRes, reportsRes] = await Promise.allSettled([
+                apiClient.get<Outage[]>('/outages/'),
+                apiClient.get<any[]>('/reports/'),
+            ]);
 
-            try {
-                const outagesRes = await apiClient.get<Outage[]>('/outages/');
-                fetchedOutages = outagesRes.data || [];
-            } catch (err) {
-                console.warn('Error fetching official outages:', err);
+            let fetchedOutages: Outage[] = [];
+            if (outagesRes.status === 'fulfilled') {
+                fetchedOutages = outagesRes.value.data || [];
+            } else {
+                console.warn('Error fetching official outages:', outagesRes.reason);
             }
 
-            try {
-                const reportsRes = await apiClient.get<any[]>('/reports/');
-                mappedReports = (reportsRes.data || []).map(r => ({
+            let mappedReports: Outage[] = [];
+            if (reportsRes.status === 'fulfilled') {
+                mappedReports = (reportsRes.value.data || []).map(r => ({
                     id: r.id + REPORT_ID_OFFSET,
                     source: OutageSource.CROWDSOURCE,
                     status: OutageStatus.ACTIVE,
@@ -104,18 +112,13 @@ export default function ListScreen() {
                     longitude: r.longitude,
                     confirmation_count: r.confirmation_count ?? 0,
                 }));
-            } catch (err) {
-                console.warn('Error fetching user reports:', err);
+            } else {
+                console.warn('Error fetching user reports:', reportsRes.reason);
             }
 
-            setOutages([...fetchedOutages, ...mappedReports]);
-
-            try {
-                const statusRes = await apiClient.get<SystemStatus>('/status');
-                setSystemStatus(statusRes.data ?? null);
-            } catch (err) {
-                console.warn('Error fetching system status:', err);
-            }
+            // Lo mismo que el mapa: sin los que no tienen marcador y con las notas
+            // de medios del mismo punto juntas (docs/design/filtro-y-resumen-mapa.md).
+            setOutages(mapOutages([...fetchedOutages, ...mappedReports]));
         } catch (error) {
             console.warn('Error fetching outages:', error);
         } finally {
