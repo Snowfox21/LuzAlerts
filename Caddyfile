@@ -53,6 +53,10 @@ luzalerts.lat {
     handle /feedback* {
         reverse_proxy backend:8000
     }
+    # Distritos: bordes, distrito de un punto y estadísticas de luz (PR #56).
+    handle /districts* {
+        reverse_proxy backend:8000
+    }
     # La moderación en la compu es la misma pantalla de la PWA.
     redir /admin /app/moderacion 302
 
