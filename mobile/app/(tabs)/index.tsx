@@ -1093,6 +1093,7 @@ export default function MapScreen() {
                             district={selectedDistrict}
                             tag={districtTag(selectedDistrict.id)}
                             hours={districtHours}
+                            refreshTick={dataTick}
                             onHoursChange={changeDistrictHours}
                             onOpenStats={() => openDistrict(selectedDistrict.id)}
                             onOpenRanking={() => router.push({ pathname: '/district/ranking', params: { highlight: String(selectedDistrict.id) } })}

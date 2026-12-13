@@ -7,11 +7,13 @@ import { DistrictHours, DistrictRef, DistrictStats, fetchDistrictStats } from '.
 import { NowPills, PeriodChips, PeriodStats } from './DistrictParts';
 
 /** Hoja de abajo al tocar un distrito con la capa prendida. */
-export function DistrictCard({ district, tag, hours, onHoursChange, onOpenStats, onOpenRanking }: {
+export function DistrictCard({ district, tag, hours, refreshTick = 0, onHoursChange, onOpenStats, onOpenRanking }: {
     district: DistrictRef;
     /** «Mi zona» u otro lugar tuyo en este distrito. */
     tag?: string | null;
     hours: DistrictHours;
+    /** Cambia cuando el mapa recarga sus datos (cada 5 min y al volver a la app). */
+    refreshTick?: number;
     onHoursChange: (h: DistrictHours) => void;
     onOpenStats: () => void;
     onOpenRanking: () => void;
@@ -27,7 +29,7 @@ export function DistrictCard({ district, tag, hours, onHoursChange, onOpenStats,
             .then(s => { if (alive) setStats(s); })
             .catch(() => { if (alive) setFailed(true); });
         return () => { alive = false; };
-    }, [district.id, hours]);
+    }, [district.id, hours, refreshTick]);
 
     const s = stats && stats.id === district.id && stats.hours === hours ? stats : null;
     return (
