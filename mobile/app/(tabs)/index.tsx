@@ -458,7 +458,8 @@ export default function MapScreen() {
             .then(c => { if (alive) setAreaShapes(s => ({ ...s, [layerLevel]: toShapes(c.features) })); })
             .catch(() => {});
         return () => { alive = false; };
-    }, [layerOn, layerLevel, areaShapes]);
+        // dataTick: si la primera carga falló (sin conexión), se reintenta con la recarga del mapa.
+    }, [layerOn, layerLevel, areaShapes, dataTick]);
     const areaPctKey = `${layerLevel}:${districtHours}`;
     useEffect(() => {
         if (!layerOn) return;

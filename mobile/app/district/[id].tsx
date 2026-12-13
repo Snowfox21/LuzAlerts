@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronRight, Share2, Trophy } from 'lucide-react-native';
 
@@ -26,6 +26,14 @@ export default function DistrictScreen() {
     // El período se puede cambiar en el ranking: al volver se relee.
     useFocusEffect(useCallback(() => {
         getDistrictHours().then(h => setHours(prev => (prev === h ? prev : h))).catch(() => {});
+    }, []));
+    // Mientras la pantalla está a la vista, «Ahora» y las cifras se recargan al volver
+    // a la app y cada 5 minutos, como el mapa: un corte que terminó no queda como actual.
+    useFocusEffect(useCallback(() => {
+        const refresh = () => setTick(x => x + 1);
+        const interval = setInterval(refresh, 5 * 60 * 1000);
+        const sub = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+        return () => { clearInterval(interval); sub.remove(); };
     }, []));
     useEffect(() => {
         if (hours == null || !Number.isFinite(districtId)) return;
