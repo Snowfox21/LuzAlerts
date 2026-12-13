@@ -103,7 +103,9 @@
     "legendPowerBack": "Barrios o ciudades donde los medios dicen que ya hay luz. La zona es aproximada.",
     "legendHayLuz": "Lo marcó un vecino. Si nadie lo confirma en 12 h, se quita.",
     "legendZone": "Cortes y averías en la zona, según medios.",
-    "introBody": "Mientras dure, también mostramos dónde ya volvió la luz, según medios y vecinos. Si tenés luz, marcalo: tus vecinos sabrán adónde ir a cargar el celular."
+    "introBody": "Mientras dure, también mostramos dónde ya volvió la luz, según medios y vecinos. Si tenés luz, marcalo: tus vecinos sabrán adónde ir a cargar el celular.",
+    "since": "{{event}} · desde hace {{time}}",
+    "zonesLeft": "Quedan {{places}} con problemas."
   },
   "hayLuz": {
     "kicker": "HAY LUZ",
