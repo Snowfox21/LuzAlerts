@@ -751,5 +751,9 @@
     "removesIn": "Removed in {{n}} h unless someone else confirms it.",
     "removesSoon": "Removed in less than 1 h unless someone else confirms it.",
     "maybeBack": "Power may already be back."
+  },
+  "cluster": {
+    "a11y_one": "{{count}} report grouped. Tap to zoom in.",
+    "a11y_other": "{{count}} reports grouped. Tap to zoom in."
   }
 }

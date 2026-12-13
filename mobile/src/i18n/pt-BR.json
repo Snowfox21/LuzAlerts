@@ -751,5 +751,9 @@
     "removesIn": "Sai do mapa em {{n}} h se ninguém mais confirmar.",
     "removesSoon": "Sai do mapa em menos de 1 h se ninguém mais confirmar.",
     "maybeBack": "Pode ser que a luz já tenha voltado."
+  },
+  "cluster": {
+    "a11y_one": "{{count}} aviso agrupado. Toque para aproximar.",
+    "a11y_other": "{{count}} avisos agrupados. Toque para aproximar."
   }
 }

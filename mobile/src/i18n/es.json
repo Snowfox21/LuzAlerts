@@ -751,5 +751,9 @@
     "removesIn": "Se quita en {{n}} h si nadie más lo confirma.",
     "removesSoon": "Se quita en menos de 1 h si nadie más lo confirma.",
     "maybeBack": "Puede que ya haya vuelto la luz."
+  },
+  "cluster": {
+    "a11y_one": "{{count}} aviso juntos. Tocá para acercar.",
+    "a11y_other": "{{count}} avisos juntos. Tocá para acercar."
   }
 }
