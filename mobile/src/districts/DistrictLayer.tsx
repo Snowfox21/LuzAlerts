@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Polygon } from '../maps';
 import { AreaShape, isVisible, ViewBox } from './geometry';
-import { pctFill } from './scale';
+import { layerFill } from './scale';
 
 /**
  * Capa de distritos en Android (react-native-maps): un Polygon por cada
@@ -10,8 +10,8 @@ import { pctFill } from './scale';
  */
 export function DistrictLayer({ shapes, pct, view, selectedId }: {
     shapes: AreaShape[];
-    /** % con luz por id; sin dato, el polígono va sin relleno. */
-    pct: Map<number, number>;
+    /** % con luz por id; sin dato, el polígono va sin relleno; null = pocos datos (gris). */
+    pct: Map<number, number | null>;
     view: ViewBox;
     selectedId?: number | null;
 }) {
@@ -26,7 +26,7 @@ export function DistrictLayer({ shapes, pct, view, selectedId }: {
                         key={`${s.id}-${i}`}
                         coordinates={s.outer}
                         holes={s.holes.length ? s.holes : undefined}
-                        fillColor={v == null ? 'rgba(0,0,0,0)' : pctFill(v)}
+                        fillColor={layerFill(v)}
                         strokeColor={selected ? '#FFFFFF' : 'rgba(148,163,184,0.55)'}
                         strokeWidth={selected ? 2.5 : 1}
                         zIndex={0}

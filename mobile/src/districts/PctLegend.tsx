@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { CHROME_MAX_FONT_SCALE, DS } from '../components/DesignSystem';
 import { useTranslation } from '../i18n';
 import { DistrictHours } from './api';
-import { PCT_STEPS, pctFill } from './scale';
+import { LOW_DATA_FILL, PCT_STEPS, pctFill } from './scale';
 
 /** Leyenda de la capa: reemplaza a la de estados mientras está prendida. */
 export function PctLegend({ hours, level, style }: { hours: DistrictHours; level: 'district' | 'department'; style?: object }) {
@@ -19,6 +19,10 @@ export function PctLegend({ hours, level, style }: { hours: DistrictHours; level
                     <Text style={styles.text} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t(`districts.step.${s.key}`)}</Text>
                 </View>
             ))}
+            <View style={styles.item}>
+                <View style={[styles.swatch, { backgroundColor: LOW_DATA_FILL }]} />
+                <Text style={styles.text} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>{t('districts.step.lowData')}</Text>
+            </View>
         </View>
     );
 }

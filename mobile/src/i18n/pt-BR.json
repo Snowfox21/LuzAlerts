@@ -678,7 +678,8 @@
       "p99": "99 % ou mais",
       "p95": "95–99 %",
       "p85": "85–95 %",
-      "p0": "Menos de 85 %"
+      "p0": "Menos de 85 %",
+      "lowData": "Poucos dados"
     },
     "screenTitle": "Distrito",
     "now": "Agora",
@@ -770,5 +771,11 @@
     "sentOne": "Seu aviso guardado das {{time}} já foi enviado.",
     "sentMany_one": "{{count}} aviso guardado já foi enviado.",
     "sentMany_other": "{{count}} avisos guardados já foram enviados."
+  },
+  "freshness": {
+    "lastReport": "Último aviso",
+    "removesIn": "Sai do mapa em {{n}} h se ninguém mais confirmar.",
+    "removesSoon": "Sai do mapa em menos de 1 h se ninguém mais confirmar.",
+    "maybeBack": "Pode ser que a luz já tenha voltado."
   }
 }
