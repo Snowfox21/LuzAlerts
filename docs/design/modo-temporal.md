@@ -15,6 +15,10 @@ alguna zona roja (`kind=zone`) o verde (`kind=power`).
 
 No hay interruptor manual: cuando dejan de salir notas del temporal, se apaga solo.
 
+El botón «Hay luz» y las marcas «Acá hay luz» de los vecinos no dependen del temporal:
+están siempre (sección 2). Del temporal dependen las zonas verdes de medios, la hoja y la
+primera pantalla.
+
 ## Qué es verde
 
 | Qué | De dónde | En el mapa | Vida |
@@ -60,9 +64,12 @@ No hay interruptor manual: cuando dejan de salir notas del temporal, se apaga so
 
 ![Mapa](modo-temporal/03-mapa.png)
 
-- Botón verde **Hay luz** encima de **Sin luz**.
+- Botón verde **Hay luz** encima de **Sin luz**. **Está siempre**, haya temporal o no
+  (pedido del dueño el 2026-12-13: «la app muestra no solo dónde no hay luz, también dónde
+  hay»). Fuera de un temporal el mapa es el de la captura sin zonas rojas ni verdes; el
+  botón queda en el mismo lugar.
 - La franja roja suma «Ya volvió la luz en N barrios, según medios.» cuando hay zonas verdes.
-- La leyenda suma «Volvió la luz» y «Hay luz (vecino)».
+- La leyenda suma «Volvió la luz» cuando hay zonas verdes, y «Hay luz (vecino)» siempre.
 - «Hay luz» no cuenta en «Cerca tuyo».
 
 ## 3. Marcar «acá hay luz»
