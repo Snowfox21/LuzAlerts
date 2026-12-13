@@ -15,7 +15,7 @@ import {
     View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Bell, ChevronRight, Download, Hash, Info, Map as MapIcon, MapPin, Megaphone, Send, Shield, ShieldCheck, Trash2, Zap } from 'lucide-react-native';
+import { Bell, ChevronRight, Download, Hash, Info, Map as MapIcon, MapPin, Megaphone, Phone, Send, Shield, ShieldCheck, Trash2, Zap } from 'lucide-react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import apiClient from '../../src/api/client';
 import { getOrCreateDeviceId, resetDeviceId } from '../../src/utils/device';
@@ -368,6 +368,13 @@ export default function SettingsScreen() {
                 </SettingSection>
 
                 <SettingSection title={t('settings.info')}>
+                    <SettingRow
+                        icon={<Phone size={20} color={DS.amber} />}
+                        label={t('phones.title')}
+                        sub={t('phones.settingsSub')}
+                        right={<ChevronRight size={16} color={DS.textMuted} />}
+                        onPress={() => router.push('/telefonos')}
+                    />
                     <SettingRow
                         icon={<Megaphone size={20} color={DS.textMuted} />}
                         label={t('settings.news')}

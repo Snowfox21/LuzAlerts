@@ -704,5 +704,43 @@
     "shareText_one": "{{name}} ({{department}}): {{pct}} do tempo com luz nas últimas {{hours}} h, {{count}} queda · LuzAlerts",
     "shareText_other": "{{name}} ({{department}}): {{pct}} do tempo com luz nas últimas {{hours}} h, {{count}} quedas · LuzAlerts",
     "footnote": "As quedas vêm da ANDE, e as marcações «Tem luz» e «Sem luz», dos vizinhos. A porcentagem é a parte do tempo sem nenhuma queda da ANDE dentro do distrito, não quanto do distrito tem luz. Limites © colaboradores do OpenStreetMap (ODbL) e INE."
+  },
+  "phones": {
+    "title": "Telefones úteis",
+    "settingsSub": "ANDE, emergências e água",
+    "otherNumbers": "Outros telefones úteis",
+    "danger": "Se vir um cabo caído ou faíscas, afaste-se e ligue. Não toque nem mexa nele.",
+    "group": {
+      "power": "Luz",
+      "emergency": "Emergências",
+      "water": "Água"
+    },
+    "ande": {
+      "name": "ANDE, avarias",
+      "sub": "Quedas de energia, cabos, postes"
+    },
+    "andeWhatsapp": {
+      "name": "ANDE pelo WhatsApp",
+      "sub": "Reclamação com seu NIS"
+    },
+    "emergency": {
+      "name": "Emergências",
+      "sub": "Polícia, sistema 911"
+    },
+    "firefighters": {
+      "name": "Bombeiros",
+      "sub": "Incêndios, árvores sobre cabos"
+    },
+    "ambulance": {
+      "name": "Ambulância (SEME)",
+      "sub": "Emergências médicas"
+    },
+    "essap": {
+      "name": "ESSAP",
+      "sub": "Se faltou água"
+    },
+    "note": "Números nacionais guardados no app: aparecem mesmo sem internet.",
+    "callA11y": "Ligar para {{name}}, {{number}}",
+    "writeA11y": "Escrever para {{name}}, {{number}}"
   }
 }
