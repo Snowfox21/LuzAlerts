@@ -7,7 +7,7 @@ import { DS } from '../src/components/DesignSystem';
 import { fetchGoodNews, GoodNewsHours, GoodNewsItem, GoodNewsKind, placesCount } from '../src/good/api';
 import { formatDuration } from '../src/districts/format';
 import { relativeTime } from '../src/utils/date';
-import { useTranslation } from '../src/i18n';
+import { t as tr, useTranslation } from '../src/i18n';
 
 /** Buenas noticias: dónde volvió la luz (docs/design/buenas-noticias.md). */
 const ICONS: Record<GoodNewsKind, typeof Sun> = {
@@ -21,21 +21,21 @@ const TABS: { hours: GoodNewsHours; key: 'good.lastHour' | 'good.today' }[] = [
     { hours: 24, key: 'good.today' },
 ];
 
-function itemTitle(item: GoodNewsItem, t: ReturnType<typeof useTranslation>['t']): string {
-    const place = item.place || item.city || t('good.somePlace');
-    if (item.kind === 'restored') return t('good.titleRestored', { place });
-    if (item.kind === 'hay_luz') return t('good.titleNeighbors', { count: item.count ?? 1, place });
-    return t('good.titlePowerZone', { place });
+function itemTitle(item: GoodNewsItem): string {
+    const place = item.place || item.city || tr('good.somePlace');
+    if (item.kind === 'restored') return tr('good.titleRestored', { place });
+    if (item.kind === 'hay_luz') return tr('good.titleNeighbors', { count: item.count ?? 1, place });
+    return tr('good.titlePowerZone', { place });
 }
 
-function itemSub(item: GoodNewsItem, t: ReturnType<typeof useTranslation>['t']): string {
+function itemSub(item: GoodNewsItem): string {
     let detail: string;
     if (item.kind === 'restored') {
-        detail = item.minutes ? t('good.restoredAfter', { time: formatDuration(item.minutes) }) : t('good.restored');
+        detail = item.minutes ? tr('good.restoredAfter', { time: formatDuration(item.minutes) }) : tr('good.restored');
     } else if (item.kind === 'hay_luz') {
-        detail = t('good.neighborsDetail');
+        detail = tr('good.neighborsDetail');
     } else {
-        detail = t('good.powerZone');
+        detail = tr('good.powerZone');
     }
     return [item.place ? item.city : null, detail].filter(Boolean).join(' · ');
 }
@@ -53,8 +53,8 @@ function Row({ item, first, onPress }: { item: GoodNewsItem; first: boolean; onP
         >
             <View style={styles.icon}><Icon size={16} color={DS.greenLight} /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.name} numberOfLines={2}>{itemTitle(item, t)}</Text>
-                <Text style={styles.sub} numberOfLines={2}>{itemSub(item, t)}</Text>
+                <Text style={styles.name} numberOfLines={2}>{itemTitle(item)}</Text>
+                <Text style={styles.sub} numberOfLines={2}>{itemSub(item)}</Text>
             </View>
             <Text style={styles.time}>{relativeTime(item.at)}</Text>
         </TouchableOpacity>
