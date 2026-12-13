@@ -45,24 +45,46 @@ const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) /
  * Devuelve los grupos (2 o más) y las claves que quedan dentro de alguno.
  * `keep` son claves que nunca se agrupan (el marcador elegido).
  */
+/** Cámara del mapa: con el mapa girado la región visible es más ancha que la pantalla. */
+export interface ViewCamera {
+    heading: number;
+    pitch: number;
+}
+
+/** Con el mapa inclinado más que esto la pantalla no es plana: no se agrupa. */
+export const MAX_CLUSTER_PITCH = 10;
+
+/**
+ * Puntos de pantalla por unidad de Mercator (longitud en radianes). Mercator es
+ * igual en x e y, así que una sola escala sirve; con el mapa girado la región
+ * es la caja que encierra la pantalla girada: ancho·|cos| + alto·|sen|.
+ */
+export function screenScale(region: ViewRegion, size: { width: number; height: number }, heading = 0): number {
+    const a = (heading * Math.PI) / 180;
+    const c = Math.abs(Math.cos(a));
+    const s = Math.abs(Math.sin(a));
+    const lonRad = (region.longitudeDelta * Math.PI) / 180;
+    return (size.width * c + size.height * s) / Math.max(1e-12, lonRad);
+}
+
 export function clusterPoints(
     points: ClusterPoint[],
     region: ViewRegion,
     size: { width: number; height: number },
     radius: number,
     keep: Set<string> = new Set(),
+    camera: ViewCamera = { heading: 0, pitch: 0 },
 ): { clusters: MarkerCluster[]; hidden: Set<string> } {
     const hidden = new Set<string>();
     const clusters: MarkerCluster[] = [];
     if (points.length < 2 || region.longitudeDelta < MIN_CLUSTER_DELTA || region.latitudeDelta <= 0) return { clusters, hidden };
+    if (camera.pitch > MAX_CLUSTER_PITCH) return { clusters, hidden };
 
-    const pxPerLon = size.width / region.longitudeDelta;
-    const top = mercY(region.latitude + region.latitudeDelta / 2);
-    const bottom = mercY(region.latitude - region.latitudeDelta / 2);
-    const pxPerMerc = size.height / Math.max(1e-9, top - bottom);
+    const k = screenScale(region, size, camera.heading);
+    // Girar no cambia las distancias, solo la escala: con ella alcanza.
     const proj = points
         .filter(p => !keep.has(p.key))
-        .map(p => ({ p, x: p.longitude * pxPerLon, y: -mercY(p.latitude) * pxPerMerc }))
+        .map(p => ({ p, x: ((p.longitude * Math.PI) / 180) * k, y: -mercY(p.latitude) * k }))
         // Orden fijo: el mismo mapa da los mismos grupos.
         .sort((a, b) => (a.x - b.x) || (a.y - b.y) || a.p.key.localeCompare(b.p.key));
 

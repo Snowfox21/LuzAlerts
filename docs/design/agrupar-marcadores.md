@@ -35,6 +35,10 @@ en [`agrupar-marcadores/`](agrupar-marcadores/).
 - Por debajo de unas pocas cuadras de ancho (`longitudeDelta` < 0,006) no se agrupa nada: todo
   suelto como antes. Más arriba, solo quedan juntos los que todavía se pisan.
 
+## Mapa girado o inclinado
+
+Con el mapa girado, la distancia en pantalla entre dos marcadores no cambia: se agrupa igual que con el norte arriba. Con el mapa inclinado (más de 10°) no se agrupa nada y todo queda suelto, porque la pantalla deja de ser plana.
+
 ## Textos
 
 `cluster.a11y` (lector de pantalla: «N avisos juntos. Tocá para acercar.») en los tres idiomas.

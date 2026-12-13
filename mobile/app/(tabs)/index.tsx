@@ -29,7 +29,7 @@ import { fetchHayLuz, HayLuzReport, isPowerZone, markStormSeen, POWER_COLOR, sto
 import { PowerMarkerIcon } from '../../src/temporal/PowerMarker';
 import { TemporalSheet } from '../../src/temporal/TemporalIntro';
 import { HayLuzMarkSheet } from '../../src/temporal/HayLuzMarkSheet';
-import { ClusterKind, ClusterPoint, clusterPoints, MarkerCluster, zoomRegion } from '../../src/map/cluster';
+import { ClusterKind, ClusterPoint, clusterPoints, MarkerCluster, ViewCamera, zoomRegion } from '../../src/map/cluster';
 import { ClusterBubble } from '../../src/map/ClusterBubble';
 import { HayLuzCard } from '../../src/temporal/HayLuzCard';
 import { markNewsSeen, shouldShowNews } from '../../src/news/news';
@@ -141,6 +141,8 @@ export default function MapScreen() {
     const [hazardTip, setHazardTip] = useState<Hazard | null>(null);
     useEffect(() => { shouldShowNews().then(setNewsOpen); }, []);
     const [savedRegion, setSavedRegion] = useState<Region>(ASUNCION);
+    // Giro e inclinación del mapa: cambian cuánto se pisan los marcadores en pantalla.
+    const [camera, setCamera] = useState<ViewCamera>({ heading: 0, pitch: 0 });
     const [sheetHeight, setSheetHeight] = useState(0);
     // на Android битмап кастомного маркера снимается сразу, до раскладки вложенной View,
     // поэтому первое время после монтирования и после обновления списка трекаем изменения
@@ -433,8 +435,8 @@ export default function MapScreen() {
         if (selectedOutage) keep.add(`o${selectedOutage.id}`);
         if (selectedHayLuz) keep.add(`l${selectedHayLuz.id}`);
         if (selectedHazard) keep.add(`h${selectedHazard.id}`);
-        return clusterPoints(points, savedRegion, { width: windowWidth, height: windowHeight }, MARKER_SQUARE * 1.1, keep);
-    }, [visibleOutages, hayLuz, hazards, savedRegion, windowWidth, windowHeight, selectedOutage, selectedHayLuz, selectedHazard]);
+        return clusterPoints(points, savedRegion, { width: windowWidth, height: windowHeight }, MARKER_SQUARE * 1.1, keep, camera);
+    }, [visibleOutages, hayLuz, hazards, savedRegion, camera, windowWidth, windowHeight, selectedOutage, selectedHayLuz, selectedHazard]);
     const clusterSig = useMemo(() => clusters.map(c => c.key).join('|'), [clusters]);
 
     const openCluster = (c: MarkerCluster) => {
@@ -733,6 +735,12 @@ export default function MapScreen() {
                         setCenteredOnMe(false);
                     }
                     saveRegion(region);
+                    mapRef.current?.getCamera?.()
+                        .then(c => setCamera(prev => {
+                            const next = { heading: c?.heading ?? 0, pitch: c?.pitch ?? 0 };
+                            return Math.abs(prev.heading - next.heading) < 1 && Math.abs(prev.pitch - next.pitch) < 1 ? prev : next;
+                        }))
+                        .catch(() => {});
                 }}
                 onMapReady={() => {
                     mapReadyRef.current = true;
