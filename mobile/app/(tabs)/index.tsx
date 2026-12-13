@@ -128,6 +128,9 @@ export default function MapScreen() {
         });
     }, [hazards]);
     const [selectedHazard, setSelectedHazard] = useState<Hazard | null>(null);
+    // Distrito tocado con la capa prendida (hoja de abajo).
+    const [selectedDistrict, setSelectedDistrict] = useState<DistrictRef | null>(null);
+    const districtTapRef = useRef(0);
     const [chooserOpen, setChooserOpen] = useState(false);
     const [newsOpen, setNewsOpen] = useState(false);
     const [hazardTip, setHazardTip] = useState<Hazard | null>(null);
@@ -235,9 +238,6 @@ export default function MapScreen() {
             .catch(() => {});
         return () => { alive = false; };
     }, []));
-    // Distrito tocado con la capa prendida (hoja de abajo).
-    const [selectedDistrict, setSelectedDistrict] = useState<DistrictRef | null>(null);
-    const districtTapRef = useRef(0);
     // Bordes (se bajan una vez por nivel) y % con luz del nivel y período a la vista.
     const [areaShapes, setAreaShapes] = useState<Record<DistrictLevel, AreaShape[]>>({ district: [], department: [] });
     const [areaPct, setAreaPct] = useState<{ key: string; pct: Map<number, number> }>({ key: '', pct: new Map() });
