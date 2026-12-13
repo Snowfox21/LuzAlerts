@@ -104,9 +104,10 @@ async function sendOne(item: QueuedReport): Promise<'sent' | 'rejected' | 'offli
     if (sending.has(item.key) || !(await isQueued(item.key))) return 'busy';
     sending.add(item.key);
     try {
-        if (item.kind === 'sin_luz') {
-            try { await apiClient.post('/users/', { device_id: item.payload.device_id }); } catch {}
-        }
+        // El servidor pide el dispositivo registrado para los dos tipos (si se instaló sin
+        // señal, puede que nunca se registró). Es un upsert: repetirlo no hace daño.
+        // Si falla por red o por el servidor, el aviso se queda en la cola.
+        await apiClient.post('/users/', { device_id: item.payload.device_id });
         const { data } = await apiClient.post<{ id?: number }>('/reports/', item.payload);
         if (item.kind === 'sin_luz' && typeof data?.id === 'number') await addMyReportId(data.id);
         return 'sent';
