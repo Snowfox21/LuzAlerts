@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { CheckCircle2, Navigation, Settings, Zap } from 'lucide-react-native';
+import { CheckCircle2, ChevronRight, Navigation, Settings, Zap } from 'lucide-react-native';
 import { Outage, OutageSource, OutageStatus } from '../../src/api/types';
 import apiClient from '../../src/api/client';
 import { mapOutages } from '../../src/map/mapOutages';
@@ -12,6 +12,7 @@ import { useShowResolved } from '../../src/utils/showResolved';
 import { OutageDetail } from '../outage/[id]';
 import { ReportDetail } from '../report/[id]';
 import { t, useTranslation, useLanguage } from '../../src/i18n';
+import { fetchGoodNews, placesCount } from '../../src/good/api';
 
 type Filter = 'all' | 'planned' | 'active' | 'resolved' | 'near';
 
@@ -72,6 +73,8 @@ export default function ListScreen() {
     // «Todos» incluye los resueltos (por defecto no).
     const [showResolved, setShowResolved] = useShowResolved();
     const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
+    // Lugares donde volvió la luz en la última hora (docs/design/buenas-noticias.md).
+    const [goodPlaces, setGoodPlaces] = useState(0);
     const [selectedId, setSelectedId] = useState<number | null>(null);
     // Sube con cada actualización de la lista: el detalle de la tablet se
     // recarga con ella para no quedar con datos viejos.
@@ -85,6 +88,10 @@ export default function ListScreen() {
         apiClient.get<SystemStatus>('/status')
             .then(res => setSystemStatus(res.data ?? null))
             .catch(err => console.warn('Error fetching system status:', err));
+        // Las buenas noticias tampoco frenan la lista; si fallan, la franja no aparece.
+        fetchGoodNews(1)
+            .then(res => setGoodPlaces(placesCount(res.items)))
+            .catch(() => setGoodPlaces(0));
         try {
             // Los dos pedidos van en paralelo: antes iban uno detrás del otro.
             const [outagesRes, reportsRes] = await Promise.allSettled([
@@ -224,6 +231,22 @@ export default function ListScreen() {
                 </ScrollView>
             </View>
 
+            {goodPlaces > 0 && (
+                <TouchableOpacity style={styles.goodStrip} activeOpacity={0.8} accessibilityRole="button"
+                    onPress={() => router.push('/buenas')}>
+                    <View style={styles.goodIcon}><Zap size={18} color={DS.bg} /></View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.goodText} numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
+                            {t('good.strip', { count: goodPlaces })}
+                        </Text>
+                        <Text style={styles.goodSub} numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
+                            {t('good.stripSub')}
+                        </Text>
+                    </View>
+                    <ChevronRight size={18} color="#BBF7D0" />
+                </TouchableOpacity>
+            )}
+
             <View style={styles.body}>
                 <View style={[styles.listWrap, twoPane && styles.listPane]}>
                     <FlatList
@@ -328,6 +351,36 @@ export default function ListScreen() {
 }
 
 const styles = StyleSheet.create({
+    goodStrip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        marginHorizontal: 16,
+        marginBottom: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        borderRadius: 14,
+        backgroundColor: 'rgba(34,197,94,0.16)',
+        borderWidth: 1,
+        borderColor: 'rgba(74,222,128,0.45)',
+    },
+    goodIcon: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        backgroundColor: DS.green,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    goodText: {
+        color: DS.text,
+        fontSize: 15,
+        fontWeight: '700',
+    },
+    goodSub: {
+        color: '#BBF7D0',
+        fontSize: 12,
+    },
     resolvedFooter: {
         flexDirection: 'row',
         alignItems: 'center',
