@@ -61,6 +61,11 @@ luzalerts.lat {
     handle /good-news* {
         reverse_proxy backend:8000
     }
+    # Informe para prensa: los números y los datos abiertos de la página
+    # /informe (web/informe.html, docs/design/informe-prensa.md).
+    handle /informe/* {
+        reverse_proxy backend:8000
+    }
     # La moderación en la compu es la misma pantalla de la PWA.
     redir /admin /app/moderacion 302
 
