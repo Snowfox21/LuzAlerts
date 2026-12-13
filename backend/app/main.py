@@ -14,7 +14,7 @@ from app.database import get_db
 from app.limiter import limiter
 from app.models import Outage, OutageSource, ScraperRun, UserReport
 from app.routers import app_config, geocode, users, outages, reports, share, subscriptions, comments
-from app.routers import feedback, hazards, moderation
+from app.routers import feedback, hazards, moderation, districts
 
 
 app = FastAPI(
@@ -49,6 +49,7 @@ app.include_router(geocode.router)
 app.include_router(hazards.router)
 app.include_router(moderation.router)
 app.include_router(feedback.router)
+app.include_router(districts.router)
 
 
 @app.get("/", tags=["health"])

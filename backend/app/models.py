@@ -352,3 +352,58 @@ class FeedbackMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
     sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     send_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+
+
+class Department(Base):
+    """Departamento (y Asunción) con su borde (docs/design/distritos.md).
+
+    geom es el borde completo (para ubicar puntos); geom_simple, simplificado
+    a ~50 m, es el que se manda a la app para dibujar.
+    """
+    __tablename__ = "departments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), unique=True)
+    source_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    geom: Mapped[Geometry] = mapped_column(Geometry("MULTIPOLYGON", srid=4326, spatial_index=False))
+    geom_simple: Mapped[Geometry] = mapped_column(Geometry("MULTIPOLYGON", srid=4326, spatial_index=False))
+
+
+class District(Base):
+    """Distrito con su borde. source: "osm" o "dgeec" (de dónde salió el borde)."""
+    __tablename__ = "districts"
+    __table_args__ = (UniqueConstraint("department_id", "name", name="uq_district_department_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    source: Mapped[str] = mapped_column(String(16), default="osm")
+    source_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    geom: Mapped[Geometry] = mapped_column(Geometry("MULTIPOLYGON", srid=4326, spatial_index=False))
+    geom_simple: Mapped[Geometry] = mapped_column(Geometry("MULTIPOLYGON", srid=4326, spatial_index=False))
+
+    department: Mapped["Department"] = relationship()
+
+
+class DistrictHourlyStat(Base):
+    """Historial por hora y distrito que no se borra (los cortes y reportes
+    sueltos se borran a los 30 días). Solo hay fila si en esa hora pasó algo:
+    sin fila = 0 minutos sin luz, 0 cortes, 0 reportes. hour = inicio de la
+    hora, naive UTC."""
+    __tablename__ = "district_hourly_stats"
+
+    district_id: Mapped[int] = mapped_column(ForeignKey("districts.id", ondelete="CASCADE"), primary_key=True)
+    hour: Mapped[datetime] = mapped_column(DateTime, primary_key=True)
+    outage_minutes: Mapped[float] = mapped_column(Float, default=0)
+    outages_started: Mapped[int] = mapped_column(Integer, default=0)
+    reports_hay_luz: Mapped[int] = mapped_column(Integer, default=0)
+    reports_sin_luz: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class DistrictStatsRun(Base):
+    """Última hora ya escrita en district_hourly_stats (una sola fila, id=1),
+    para saber desde dónde rellenar si el scraper estuvo parado."""
+    __tablename__ = "district_stats_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    last_hour: Mapped[datetime] = mapped_column(DateTime)
