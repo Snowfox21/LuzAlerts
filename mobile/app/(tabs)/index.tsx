@@ -305,7 +305,12 @@ export default function MapScreen() {
             }
 
             // La lista usa el mismo filtro: lo que está en el mapa está en la lista.
-            setOutages(mapOutages([...fetchedOutages, ...mappedReports]));
+            const mapped = mapOutages([...fetchedOutages, ...mappedReports]);
+            setOutages(mapped);
+            // La tarjeta abierta toma la versión nueva: si un vecino confirmó el reporte,
+            // «Último aviso» y «Se quita en…» tienen que reflejarlo. Si ya no está, queda
+            // la que se veía (puede haber vencido mientras estaba abierta).
+            setSelectedOutage(prev => (prev ? mapped.find(o => o.id === prev.id) ?? prev : null));
 
             if (hazardsRes.status === 'fulfilled') {
                 const fetchedHazards = hazardsRes.value;
