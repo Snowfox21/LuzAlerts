@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.i18n import Localized, normalize_locale, text_for, tr
+from app.i18n import Localized, format_duration, normalize_locale, text_for, tr
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +27,13 @@ def RESOLVED_PUSH_TITLE(locale: str) -> str:
 
 def RESOLVED_PUSH_BODY(locale: str) -> str:
     return tr(locale, "push.restored.body")
+
+
+def resolved_push_body(minutes: float | None) -> Localized:
+    """Cuerpo del push «volvió la luz»: con cuánto duró el corte, si se sabe."""
+    if minutes is None or minutes <= 0:
+        return RESOLVED_PUSH_BODY
+    return lambda locale: tr(locale, "push.restored.body_duration", time=format_duration(minutes))
 
 
 def _points_wkt(points) -> str:

@@ -103,7 +103,9 @@
     "legendPowerBack": "Neighborhoods or cities where news reports say power is back. The area is approximate.",
     "legendHayLuz": "A neighbor marked it. If no one confirms it within 12 h, it's removed.",
     "legendZone": "Outages and hazards in the area, according to news reports.",
-    "introBody": "While it lasts, we also show where the power is back, according to news reports and neighbors. If you have power, mark it so your neighbors know where to charge their phones."
+    "introBody": "While it lasts, we also show where the power is back, according to news reports and neighbors. If you have power, mark it so your neighbors know where to charge their phones.",
+    "since": "{{event}} · for {{time}} now",
+    "zonesLeft": "{{places}} still affected."
   },
   "hayLuz": {
     "kicker": "POWER ON",

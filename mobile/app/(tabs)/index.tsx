@@ -39,6 +39,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { listTrackedPlaces, TrackedPlace } from '../../src/places/places';
 import { PlaceSettings } from '../../src/places/placeSettings';
 import { FRESHNESS_OPACITY, Freshness, freshness } from '../../src/map/freshness';
+import { formatDuration } from '../../src/districts/format';
 import {
     DEFAULT_DISTRICT_HOURS, DistrictHours, DistrictLevel, DistrictRef, fetchAreaGeo, fetchAreaStats, fetchDistrictAt,
     getDistrictHours, getDistrictLayer, saveDistrictHours, saveDistrictLayer,
@@ -925,9 +926,7 @@ export default function MapScreen() {
                             {zones.length > 0 ? zoneBannerTitle(zones) : powerBannerTitle(powerZones)}
                         </Text>
                         <Text style={styles.zoneBannerText} maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}>
-                            {powerZones.length > 0 && zones.length > 0
-                                ? t('storm.powerBackMedia', { places: powerPlaces(powerZones) })
-                                : t('storm.tapCircle')}
+                            {zones.length > 0 ? zoneBannerText(zones, powerZones) : t('storm.tapCircle')}
                         </Text>
                     </View>
                     <ChevronRight size={16} color="#FECACA" />
@@ -1230,11 +1229,39 @@ function powerBannerTitle(zones: Hazard[]): string {
     return t('storm.powerBackIn', { places: powerPlaces(zones) });
 }
 
-// «Temporal: problemas en 2 zonas»: la palabra sale del título de la nota.
-function zoneBannerTitle(zones: Hazard[]): string {
+// «Temporal», «Tormenta»…: la palabra sale del título de la nota.
+function stormEvent(zones: Hazard[]): string {
     const text = zones.map(z => z.comment ?? '').join(' ').toLowerCase();
-    const event = /tormenta/.test(text) ? t('storm.event.storm') : /vendaval/.test(text) ? t('storm.event.windstorm') : /temporal/.test(text) ? t('storm.event.temporal') : t('map.attention');
+    return /tormenta/.test(text) ? t('storm.event.storm') : /vendaval/.test(text) ? t('storm.event.windstorm') : /temporal/.test(text) ? t('storm.event.temporal') : t('map.attention');
+}
+
+// «Temporal · desde hace 31 h»: cuenta desde la nota más vieja que sigue en
+// el mapa. Sin fecha, queda el título de antes («Temporal: problemas en 2 zonas»).
+function zoneBannerTitle(zones: Hazard[], now: number = Date.now()): string {
+    const event = stormEvent(zones);
+    const since = stormStartedAt(zones);
+    if (since != null) {
+        return t('storm.since', { event, time: formatDuration(Math.max(1, (now - since) / 60000)) });
+    }
     return t('storm.problemsIn', { event, places: t('storm.placeZone', { count: zones.length }) });
+}
+
+/** Fecha (ms) de la nota más vieja de las zonas, o null si ninguna trae fecha. */
+function stormStartedAt(zones: Hazard[]): number | null {
+    let first: number | null = null;
+    for (const z of zones) {
+        const ms = z.published_at ? Date.parse(z.published_at) : NaN;
+        if (!Number.isNaN(ms) && (first == null || ms < first)) first = ms;
+    }
+    return first;
+}
+
+// «Quedan 2 zonas con problemas. Ya volvió la luz en 5 barrios, según medios.»
+function zoneBannerText(zones: Hazard[], powerZones: Hazard[]): string {
+    const left = t('storm.zonesLeft', { places: t('storm.placeZone', { count: zones.length }) });
+    return powerZones.length > 0
+        ? `${left} ${t('storm.powerBackMedia', { places: powerPlaces(powerZones) })}`
+        : `${left} ${t('storm.tapCircle')}`;
 }
 
 const styles = StyleSheet.create({
