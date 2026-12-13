@@ -163,6 +163,9 @@ async def test_stats_endpoint(db, client, districts):
         # En el otro distrito, de hace 2 días: no cuenta en 24 h.
         outage(11.5, 11, created_at=now - timedelta(days=2), resolved_at=now - timedelta(days=2, hours=-1),
                status=OutageStatus.resolved),
+        # Noticia de medios, activa y sin fin: no es de la ANDE, no cuenta.
+        outage(10.6, 11, source=OutageSource.twitter, created_at=now - timedelta(hours=20), barrio="Centro"),
+        outage(11.6, 11, source=OutageSource.twitter, created_at=now - timedelta(hours=20)),
     ])
     await db.commit()
     oeste = by_name["Oeste"].id

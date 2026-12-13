@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.hazards import visible_hazard_clause
 from app.models import (
     Department, District, DistrictHourlyStat, DistrictStatsRun,
-    HazardReport, Outage, OutageStatus, UserReport,
+    HazardReport, Outage, OutageSource, OutageStatus, UserReport,
 )
 from app.report_lifecycle import active_report_clause
 
@@ -120,7 +120,9 @@ async def _intervals_by_area(
         select(area_model.id, Outage.id, start, end, Outage.barrio, Outage.resolved_at,
                Outage.scheduled_end + PARAGUAY_OFFSET)
         .join(area_model, func.ST_Contains(area_model.geom, Outage.location))
-        .where(Outage.location.isnot(None), start < hi, end > lo)
+        # Solo cortes de la ANDE: las noticias (source=twitter) no tienen fin y
+        # dejarían el distrito en 0 % hasta que se borren.
+        .where(Outage.source == OutageSource.ande_official, Outage.location.isnot(None), start < hi, end > lo)
     )
     if area_id is not None:
         q = q.where(area_model.id == area_id)
@@ -224,7 +226,7 @@ async def now_counts(db: AsyncSession, district_id: int, now: datetime) -> dict:
         )
         .select_from(Outage)
         .join(District, func.ST_Contains(District.geom, Outage.location))
-        .where(in_d, Outage.location.isnot(None))
+        .where(in_d, Outage.source == OutageSource.ande_official, Outage.location.isnot(None))
     )
     active, planned = (await db.execute(q_out)).one()
     reports = (await db.execute(

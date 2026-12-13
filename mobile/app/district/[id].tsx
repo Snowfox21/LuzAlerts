@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronRight, Share2, Trophy } from 'lucide-react-native';
 
 import { contentColumn, DS } from '../../src/components/DesignSystem';
@@ -23,7 +23,10 @@ export default function DistrictScreen() {
     const [failed, setFailed] = useState(false);
     const [tick, setTick] = useState(0);
 
-    useEffect(() => { getDistrictHours().then(setHours); }, []);
+    // El período se puede cambiar en el ranking: al volver se relee.
+    useFocusEffect(useCallback(() => {
+        getDistrictHours().then(h => setHours(prev => (prev === h ? prev : h))).catch(() => {});
+    }, []));
     useEffect(() => {
         if (hours == null || !Number.isFinite(districtId)) return;
         let alive = true;

@@ -219,9 +219,12 @@ export default function MapScreen() {
     const [districtHours, setDistrictHours] = useState<DistrictHours>(DEFAULT_DISTRICT_HOURS);
     const [layerOn, setLayerOn] = useState(false);
     useEffect(() => {
-        getDistrictHours().then(setDistrictHours).catch(() => {});
         getDistrictLayer().then(setLayerOn).catch(() => {});
     }, []);
+    // El período se puede cambiar en Estadísticas o Ranking: al volver al mapa se relee.
+    useFocusEffect(useCallback(() => {
+        getDistrictHours().then(h => setDistrictHours(prev => (prev === h ? prev : h))).catch(() => {});
+    }, []));
     const changeDistrictHours = useCallback((h: DistrictHours) => {
         setDistrictHours(h);
         saveDistrictHours(h);

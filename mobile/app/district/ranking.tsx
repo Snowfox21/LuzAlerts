@@ -36,6 +36,8 @@ export default function DistrictRankingScreen() {
         if (hours == null) return;
         let alive = true;
         setFailed(false);
+        // Los números del período anterior no se muestran con los chips del nuevo.
+        setItems(null);
         fetchAreaStats('district', hours)
             .then(list => { if (alive) setItems(list); })
             .catch(() => { if (alive) setFailed(true); });
