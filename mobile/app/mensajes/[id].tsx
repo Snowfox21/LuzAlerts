@@ -3,6 +3,7 @@ import {
     ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Clock, Send, Zap } from 'lucide-react-native';
 import { DS } from '../../src/components/DesignSystem';
@@ -32,9 +33,12 @@ export default function MessageThreadScreen() {
     useFocusEffect(useCallback(() => {
         refreshMyMessages().then(() => markThreadRead(threadId));
     }, [threadId]));
+    // Solo con la conversación a la vista: debajo de otra pantalla no se marca
+    // como leída una respuesta que la persona todavía no vio.
+    const focused = useIsFocused();
     useEffect(() => {
-        if (thread && thread.unread > 0) markThreadRead(threadId);
-    }, [thread?.unread, threadId]);
+        if (focused && thread && thread.unread > 0) markThreadRead(threadId);
+    }, [focused, thread?.unread, threadId]);
 
     const send = async () => {
         const body = text.trim();

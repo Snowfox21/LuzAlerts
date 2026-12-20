@@ -251,7 +251,8 @@ function Queue({ bottom, onClose, onSignedOut, linkedMessage }: {
                     <LogOut size={20} color={DS.textMuted} />
                 </TouchableOpacity>
             } />
-            <View style={styles.tabs}>
+            {/* Cuatro pestañas no entran en un teléfono angosto: la fila se desliza. */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabsScroll} contentContainerStyle={styles.tabs}>
                 {TABS.map(t => {
                     const on = t.key === tab;
                     const n = t.key === 'messages' ? messagesCount : t.key === 'published' ? 0 : counts[t.key];
@@ -262,7 +263,7 @@ function Queue({ bottom, onClose, onSignedOut, linkedMessage }: {
                         </TouchableOpacity>
                     );
                 })}
-            </View>
+            </ScrollView>
             {tab === 'messages' ? (
                 <MessagesList key={messagesKey} bottom={bottom} onOpen={setOpenMessage} onCount={setMessagesCount} onUnauthorized={signedOut} />
             ) : <>
@@ -578,6 +579,7 @@ const styles = StyleSheet.create({
     primary: { minHeight: 52, borderRadius: 12, backgroundColor: DS.amber, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
     primaryText: { color: DS.ink, fontSize: 16, fontWeight: '800' },
     note: { color: DS.textMuted, fontSize: 12, textAlign: 'center', lineHeight: 17 },
+    tabsScroll: { flexGrow: 0, flexShrink: 0 },
     tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
     tab: { height: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1, borderColor: '#475569', flexDirection: 'row', alignItems: 'center', gap: 6 },
     tabOn: { backgroundColor: DS.amber, borderColor: DS.amber },
