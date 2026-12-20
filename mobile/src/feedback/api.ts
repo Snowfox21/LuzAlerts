@@ -29,11 +29,13 @@ export interface FeedbackThread {
 
 interface MineState {
     loaded: boolean;
+    /** El último pedido falló (sin conexión): las pantallas ofrecen reintentar. */
+    failed: boolean;
     unread: number;
     threads: FeedbackThread[];
 }
 
-let state: MineState = { loaded: false, unread: 0, threads: [] };
+let state: MineState = { loaded: false, failed: false, unread: 0, threads: [] };
 const listeners = new Set<() => void>();
 
 function setState(next: MineState) {
@@ -51,15 +53,18 @@ export function useMyMessages(): MineState {
     return useSyncExternalStore(subscribe, () => state, () => state);
 }
 
-/** Pide la lista al servidor. Sin conexión deja lo que había. */
+/** Pide la lista al servidor. Sin conexión deja lo que había y marca el fallo. */
 export async function refreshMyMessages(): Promise<MineState> {
+    if (state.failed) setState({ ...state, failed: false });
     try {
         const deviceId = await getOrCreateDeviceId();
         const { data } = await apiClient.get<{ unread: number; threads: FeedbackThread[] }>(
             `/feedback/mine/${encodeURIComponent(deviceId)}`,
         );
-        setState({ loaded: true, unread: data.unread, threads: data.threads });
-    } catch {}
+        setState({ loaded: true, failed: false, unread: data.unread, threads: data.threads });
+    } catch {
+        setState({ ...state, failed: true });
+    }
     return state;
 }
 
@@ -90,5 +95,5 @@ export async function sendThreadReply(id: number, text: string): Promise<Feedbac
 
 /** «Eliminar mis datos» o un dispositivo nuevo: no queda nada que mostrar. */
 export function forgetMyMessages() {
-    setState({ loaded: false, unread: 0, threads: [] });
+    setState({ loaded: false, failed: false, unread: 0, threads: [] });
 }

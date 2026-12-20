@@ -9,6 +9,7 @@ import { ArrowLeft, Clock, Send, Zap } from 'lucide-react-native';
 import { DS } from '../../src/components/DesignSystem';
 import { markThreadRead, refreshMyMessages, sendThreadReply, useMyMessages } from '../../src/feedback/api';
 import { kindLabel } from '../../src/feedback/kinds';
+import { LoadFailed } from '../../src/feedback/LoadFailed';
 import { useTranslation } from '../../src/i18n';
 import { formatDateTime24 } from '../../src/utils/date';
 
@@ -21,7 +22,7 @@ export default function MessageThreadScreen() {
     const { top, bottom } = useSafeAreaInsets();
     const { id } = useLocalSearchParams<{ id: string }>();
     const threadId = Number(id);
-    const { loaded, threads } = useMyMessages();
+    const { loaded, failed, threads } = useMyMessages();
     const thread = threads.find(th => th.id === threadId);
     const [text, setText] = useState('');
     const [sending, setSending] = useState(false);
@@ -69,7 +70,8 @@ export default function MessageThreadScreen() {
             <View style={[styles.screen, { paddingTop: top }]}>
                 <Stack.Screen options={{ headerShown: false }} />
                 {header}
-                {loaded ? <Text style={styles.empty}>{t('messages.notFound')}</Text> : <ActivityIndicator color={DS.amber} style={{ marginTop: 40 }} />}
+                {loaded && !failed ? <Text style={styles.empty}>{t('messages.notFound')}</Text>
+                    : failed ? <LoadFailed /> : <ActivityIndicator color={DS.amber} style={{ marginTop: 40 }} />}
             </View>
         );
     }

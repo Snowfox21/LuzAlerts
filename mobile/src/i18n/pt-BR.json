@@ -833,6 +833,8 @@
     "team": "Equipe LuzAlerts",
     "notYet": "Ainda não respondemos. Avisamos você aqui.",
     "replyPlaceholder": "Escreva sua resposta…",
-    "notFound": "Esta mensagem não está mais aqui. Elas são apagadas 30 dias depois da última."
+    "notFound": "Esta mensagem não está mais aqui. Elas são apagadas 30 dias depois da última.",
+    "loadFailed": "Não conseguimos carregar suas mensagens. Verifique a conexão.",
+    "retry": "Tentar de novo"
   }
 }

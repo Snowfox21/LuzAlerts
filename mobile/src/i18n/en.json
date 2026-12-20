@@ -833,6 +833,8 @@
     "team": "LuzAlerts team",
     "notYet": "We haven't replied yet. We'll let you know here.",
     "replyPlaceholder": "Write your reply…",
-    "notFound": "This message is no longer here. Messages are deleted 30 days after the last one."
+    "notFound": "This message is no longer here. Messages are deleted 30 days after the last one.",
+    "loadFailed": "We couldn't load your messages. Check your connection.",
+    "retry": "Try again"
   }
 }

@@ -37,6 +37,8 @@ teléfono que mandó el mensaje**, sin cuenta y sin pedir datos.
   hace cuánto, las dos primeras líneas del último mensaje y el estado: **Respuesta nueva**
   (ámbar, con punto), **Respondido** o **Esperando respuesta**.
 - Pie: «Se guardan 30 días desde el último mensaje.»
+- Sin conexión al abrir (lista o conversación): «No pudimos cargar tus mensajes. Revisá la
+  conexión.» y el botón `Reintentar`.
 
 ### Conversación
 

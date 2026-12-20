@@ -6,6 +6,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import { DS } from '../../src/components/DesignSystem';
 import { FeedbackThread, refreshMyMessages, useMyMessages } from '../../src/feedback/api';
 import { kindLabel } from '../../src/feedback/kinds';
+import { LoadFailed } from '../../src/feedback/LoadFailed';
 import { useTranslation } from '../../src/i18n';
 import { relativeTime } from '../../src/utils/date';
 
@@ -14,7 +15,7 @@ export default function MyMessagesScreen() {
     const { t } = useTranslation();
     const router = useRouter();
     const { top, bottom } = useSafeAreaInsets();
-    const { loaded, threads } = useMyMessages();
+    const { loaded, failed, threads } = useMyMessages();
     const [refreshing, setRefreshing] = useState(false);
     const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/settings'));
 
@@ -38,7 +39,7 @@ export default function MyMessagesScreen() {
                 <Text style={styles.headerTitle}>{t('messages.title')}</Text>
             </View>
             {!loaded ? (
-                <ActivityIndicator color={DS.amber} style={{ marginTop: 40 }} />
+                failed ? <LoadFailed /> : <ActivityIndicator color={DS.amber} style={{ marginTop: 40 }} />
             ) : (
                 <FlatList
                     data={threads}

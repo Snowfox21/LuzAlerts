@@ -833,6 +833,8 @@
     "team": "Equipo LuzAlerts",
     "notYet": "Todavía no respondimos. Te avisamos acá.",
     "replyPlaceholder": "Escribí tu respuesta…",
-    "notFound": "Este mensaje ya no está. Se borran 30 días después del último mensaje."
+    "notFound": "Este mensaje ya no está. Se borran 30 días después del último mensaje.",
+    "loadFailed": "No pudimos cargar tus mensajes. Revisá la conexión.",
+    "retry": "Reintentar"
   }
 }
