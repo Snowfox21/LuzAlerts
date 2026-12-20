@@ -17,14 +17,16 @@ subtexto «O mandanos una idea. Es anónimo»), después de «Sobre LuzAlerts» 
 ![](soporte/02-formulario.png) ![](soporte/03-texto-corto.png)
 
 - Título «Reportar un problema» con flecha atrás.
-- Bajada: «Contanos qué pasó o qué te gustaría que tenga la app. Lo leemos todo.»
+- Bajada: «Contanos qué pasó o qué te gustaría que tenga la app. Lo leemos todo y te
+  respondemos acá en la app.»
 - **Tipo** (chips, uno elegido; por defecto el primero): `Algo no funciona`,
   `Datos que no coinciden`, `Una idea`, `Otro`.
 - **Texto libre**, obligatorio: de 10 a 2000 caracteres, contador `N / 2000`. Debajo:
   «Sin nombre ni teléfono, por favor.» Con menos de 10 caracteres: borde rojo y
   «Escribí al menos 10 caracteres.», y `Enviar` deshabilitado.
-- **Tu correo (opcional)**: «Solo si querés que te respondamos». Si se escribe, tiene
-  que ser un correo válido.
+- **Tu correo (opcional)**: placeholder `nombre@correo.com`; debajo «Te respondemos en la
+  app. Si dejás tu correo, también te escribimos ahí.» ([`respuestas.md`](respuestas.md)).
+  Si se escribe, tiene que ser un correo válido.
 - **Incluir datos técnicos** (marcado por defecto): «Versión de la app, modelo y sistema
   del teléfono. Nada de tu ubicación ni de tu ID.»
 - Botón `Enviar` (ámbar con ícono). Mientras manda, indicador de carga. Sin conexión o
@@ -34,8 +36,9 @@ subtexto «O mandanos una idea. Es anónimo»), después de «Sobre LuzAlerts» 
 
 ![](soporte/04-enviado.png)
 
-«¡Gracias!» — «Recibimos tu mensaje. Si dejaste tu correo, te respondemos ahí.» `Listo`
-vuelve a Ajustes.
+«¡Gracias!» — «Recibimos tu mensaje. Cuando te respondamos, te llega un aviso y lo ves en
+Ajustes → Mis mensajes.» `Listo` vuelve a Ajustes. (Desde [`respuestas.md`](respuestas.md);
+la captura muestra el texto anterior.)
 
 ## El correo
 
@@ -51,8 +54,9 @@ vuelve a Ajustes.
 ## Anonimato
 
 - No se manda el `device_id`, la ubicación, el NIS ni los lugares de «Mis zonas».
-- El servidor guarda solo lo necesario para limitar abusos (cuántos mensajes por
-  dispositivo y por IP) y lo borra a los 30 días, como el resto de los datos.
+- El servidor guarda lo necesario para limitar abusos (cuántos mensajes por dispositivo y
+  por IP) y para responder en la app (a qué dispositivo avisar, sin mostrarlo nunca); lo
+  borra a los 30 días del último mensaje ([`respuestas.md`](respuestas.md)).
 - Límite: 5 mensajes por dispositivo por día.
 
 ## Para el código
@@ -62,8 +66,8 @@ vuelve a Ajustes.
   (`SMTP_USER`, `SMTP_PASSWORD`); los accesos van en `AI_HANDOFF.md`, no en el repo.
 - Si el SMTP falla, el mensaje queda guardado y se reintenta; la app recibe «enviado»
   igual (el usuario no tiene que reintentar).
-- Más adelante, los mensajes pueden verse también en la moderación
-  ([`moderacion.md`](moderacion.md)).
+- Los mensajes se ven y se responden en la moderación, pestaña «Mensajes»; la respuesta
+  llega a la app de quien escribió ([`respuestas.md`](respuestas.md)).
 
 ## Criterios de aceptación
 

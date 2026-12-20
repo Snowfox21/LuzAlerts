@@ -3,7 +3,7 @@ import {
     ActivityIndicator, Alert, GestureResponderEvent, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl,
     ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Check, ExternalLink, LogOut, Newspaper, Shield, Zap } from 'lucide-react-native';
 import { HazardMarkerIcon } from '../src/hazards/HazardMarker';
@@ -11,22 +11,27 @@ import { ChoiceSheet } from '../src/components/ChoiceSheet';
 import { DS } from '../src/components/DesignSystem';
 import { CATEGORIES, HAZARD_BG, HAZARD_COLOR, isMedia, isZone } from '../src/hazards/api';
 import {
-    editHazard, fetchQueue, FLAG_LABELS, forgetSession, getModToken, isUnauthorized, logout, ModHazard, ModTab,
+    editHazard, fetchCounts, fetchQueue, FLAG_LABELS, forgetSession, getModToken, isUnauthorized, logout, ModHazard, ModTab,
     publishHazard, REJECT_REASONS, RejectReason, rejectHazard, requestCode, resolveFlags, verifyCode,
     removeHazard,
 } from '../src/moderation/api';
 import { ModPhoto } from '../src/moderation/ModPhoto';
+import { MessageReview, MessagesList } from '../src/moderation/Messages';
 import { parseApiDate } from '../src/utils/date';
 
 /**
  * Moderación (docs/design/moderacion.md): acceso con código por correo,
  * pendientes / denuncias / publicadas y la revisión de cada avería. Se entra
  * con 7 toques en la versión (Ajustes) o en la compu por /app/moderacion.
+ * La pestaña «Mensajes» responde a «Reportar un problema» (respuestas.md);
+ * /app/moderacion?mensaje=N (el enlace del correo) abre ese mensaje.
  */
 export default function ModerationScreen() {
     const router = useRouter();
     const { top, bottom } = useSafeAreaInsets();
     const [token, setToken] = useState<string | null | undefined>(undefined);
+    const { mensaje } = useLocalSearchParams<{ mensaje?: string }>();
+    const linkedMessage = Number(mensaje) > 0 ? Number(mensaje) : null;
     useEffect(() => { getModToken().then(setToken); }, []);
 
     const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/settings'));
@@ -37,7 +42,7 @@ export default function ModerationScreen() {
             {token === undefined ? (
                 <View style={styles.center}><ActivityIndicator color={DS.amber} /></View>
             ) : token ? (
-                <Queue bottom={bottom} onClose={close} onSignedOut={() => setToken(null)} />
+                <Queue bottom={bottom} onClose={close} onSignedOut={() => setToken(null)} linkedMessage={linkedMessage} />
             ) : (
                 <Login onClose={close} onSignedIn={() => getModToken().then(setToken)} />
             )}
@@ -118,10 +123,13 @@ function Login({ onClose, onSignedIn }: { onClose: () => void; onSignedIn: () =>
     );
 }
 
-const TABS: { key: ModTab; label: string }[] = [
+type QueueTab = ModTab | 'messages';
+
+const TABS: { key: QueueTab; label: string }[] = [
     { key: 'pending', label: 'Pendientes' },
     { key: 'flagged', label: 'Denuncias' },
     { key: 'published', label: 'Publicadas' },
+    { key: 'messages', label: 'Mensajes' },
 ];
 
 function ago(iso: string | null | undefined): string {
@@ -131,9 +139,16 @@ function ago(iso: string | null | undefined): string {
     return min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} d`;
 }
 
-function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () => void; onSignedOut: () => void }) {
+function Queue({ bottom, onClose, onSignedOut, linkedMessage }: {
+    bottom: number; onClose: () => void; onSignedOut: () => void; linkedMessage: number | null;
+}) {
     const router = useRouter();
-    const [tab, setTab] = useState<ModTab>('pending');
+    const [tab, setTab] = useState<QueueTab>(linkedMessage ? 'messages' : 'pending');
+    const [messagesCount, setMessagesCount] = useState(0);
+    const [openMessage, setOpenMessage] = useState<number | null>(linkedMessage);
+    const [messagesKey, setMessagesKey] = useState(0);
+    useEffect(() => { fetchCounts().then(c => setMessagesCount(c.messages ?? 0)).catch(() => {}); }, []);
+    const signedOut = useCallback(async () => { await forgetSession(); onSignedOut(); }, [onSignedOut]);
     const [items, setItems] = useState<ModHazard[] | null>(null);
     const [counts, setCounts] = useState<Record<ModTab, number>>({ pending: 0, flagged: 0, published: 0 });
     const [refreshing, setRefreshing] = useState(false);
@@ -143,6 +158,7 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
     const load = useCallback(async () => {
         // Si cambia la pestaña mientras carga, la respuesta vieja no pisa la nueva.
         const gen = ++loadGenRef.current;
+        if (tab === 'messages') { setRefreshing(false); return; }
         try {
             const [list, pending, flagged] = await Promise.all([
                 fetchQueue(tab),
@@ -190,8 +206,21 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
         });
         // El contador baja solo si la avería salió de esta cola: editar la
         // categoría o las zonas tapadas no la saca.
-        if (tab !== 'published' && wasHere && !stillHere) setCounts(c => ({ ...c, [tab]: Math.max(0, c[tab] - 1) }));
+        if ((tab === 'pending' || tab === 'flagged') && wasHere && !stillHere) setCounts(c => ({ ...c, [tab]: Math.max(0, c[tab] - 1) }));
     };
+
+    if (openMessage !== null) {
+        return (
+            <MessageReview
+                key={openMessage}
+                id={openMessage}
+                bottom={bottom}
+                onBack={() => { setOpenMessage(null); setMessagesKey(k => k + 1); }}
+                onChanged={() => { fetchCounts().then(c => setMessagesCount(c.messages ?? 0)).catch(() => {}); }}
+                onUnauthorized={signedOut}
+            />
+        );
+    }
 
     if (open && !isMedia(open)) {
         return (
@@ -222,10 +251,11 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
                     <LogOut size={20} color={DS.textMuted} />
                 </TouchableOpacity>
             } />
-            <View style={styles.tabs}>
+            {/* Cuatro pestañas no entran en un teléfono angosto: la fila se desliza. */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabsScroll} contentContainerStyle={styles.tabs}>
                 {TABS.map(t => {
                     const on = t.key === tab;
-                    const n = t.key === 'published' ? 0 : counts[t.key];
+                    const n = t.key === 'messages' ? messagesCount : t.key === 'published' ? 0 : counts[t.key];
                     return (
                         <TouchableOpacity key={t.key} onPress={() => setTab(t.key)} style={[styles.tab, on && styles.tabOn]}>
                             <Text style={[styles.tabText, on && styles.tabTextOn]}>{t.label}</Text>
@@ -233,7 +263,10 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
                         </TouchableOpacity>
                     );
                 })}
-            </View>
+            </ScrollView>
+            {tab === 'messages' ? (
+                <MessagesList key={messagesKey} bottom={bottom} onOpen={setOpenMessage} onCount={setMessagesCount} onUnauthorized={signedOut} />
+            ) : <>
             {tab === 'published' && (
                 <Text style={styles.mediaHint}>Lo de los medios se publica solo. Si algo está mal, quitalo acá.</Text>
             )}
@@ -262,6 +295,7 @@ function Queue({ bottom, onClose, onSignedOut }: { bottom: number; onClose: () =
                     </TouchableOpacity>
                 ))}
             </ScrollView>
+            </>}
         </View>
     );
 }
@@ -545,6 +579,7 @@ const styles = StyleSheet.create({
     primary: { minHeight: 52, borderRadius: 12, backgroundColor: DS.amber, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
     primaryText: { color: DS.ink, fontSize: 16, fontWeight: '800' },
     note: { color: DS.textMuted, fontSize: 12, textAlign: 'center', lineHeight: 17 },
+    tabsScroll: { flexGrow: 0, flexShrink: 0 },
     tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
     tab: { height: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1, borderColor: '#475569', flexDirection: 'row', alignItems: 'center', gap: 6 },
     tabOn: { backgroundColor: DS.amber, borderColor: DS.amber },

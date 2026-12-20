@@ -86,7 +86,7 @@ export async function forgetSession(): Promise<void> {
     await setModToken(null);
 }
 
-export async function fetchCounts(): Promise<{ pending: number; flagged: number; email: string }> {
+export async function fetchCounts(): Promise<{ pending: number; flagged: number; messages?: number; email: string }> {
     const { data } = await apiClient.get('/moderation/me', { headers: await auth() });
     return data;
 }
@@ -126,4 +126,50 @@ export async function removeHazard(id: number): Promise<ModHazard> {
 export async function photoSource(id: number, variant: 'public' | 'original', bust: number) {
     const base = apiClient.defaults.baseURL ?? '';
     return { uri: `${base}/moderation/hazards/${id}/photo?variant=${variant}&v=${bust}`, headers: await auth() };
+}
+
+// ---------- mensajes de «Reportar un problema» (docs/design/respuestas.md) ----------
+
+export interface ModFeedbackReply {
+    id: number;
+    author: 'team' | 'user';
+    text: string;
+    created_at: string;
+}
+
+export interface ModFeedback {
+    id: number;
+    kind: 'falla' | 'datos' | 'idea' | 'otro';
+    text: string;
+    email: string | null;
+    tech: { app_version?: string; platform?: string; os_version?: string; device_model?: string; locale?: string } | null;
+    created_at: string;
+    last_activity_at: string;
+    needs_reply: boolean;
+    closed: boolean;
+    /** El mensaje tiene dispositivo: la respuesta aparece en su app. */
+    in_app: boolean;
+    /** Ese dispositivo recibe avisos: le llega al instante. */
+    push: boolean;
+    replies: ModFeedbackReply[];
+}
+
+export async function fetchFeedback(): Promise<ModFeedback[]> {
+    const { data } = await apiClient.get<ModFeedback[]>('/moderation/feedback', { headers: await auth() });
+    return data ?? [];
+}
+
+export async function fetchFeedbackOne(id: number): Promise<ModFeedback> {
+    const { data } = await apiClient.get<ModFeedback>(`/moderation/feedback/${id}`, { headers: await auth() });
+    return data;
+}
+
+export async function replyFeedback(id: number, text: string): Promise<ModFeedback> {
+    const { data } = await apiClient.post<ModFeedback>(`/moderation/feedback/${id}/reply`, { text }, { headers: await auth() });
+    return data;
+}
+
+export async function closeFeedback(id: number): Promise<ModFeedback> {
+    const { data } = await apiClient.post<ModFeedback>(`/moderation/feedback/${id}/close`, null, { headers: await auth() });
+    return data;
 }

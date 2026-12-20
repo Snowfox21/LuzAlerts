@@ -264,7 +264,9 @@ async def cleanup_hazards_and_feedback(days: int = 30) -> None:
             delete_photos(original, public)
         if old:
             await session.execute(delete(HazardReport).where(HazardReport.id.in_([r[0] for r in old])))
-        r_fb = await session.execute(delete(FeedbackMessage).where(FeedbackMessage.created_at < cutoff))
+        # Una conversación de soporte vive 30 días desde su último mensaje
+        # (respuestas.md); sus respuestas se van con ella (ON DELETE CASCADE).
+        r_fb = await session.execute(delete(FeedbackMessage).where(FeedbackMessage.last_activity_at < cutoff))
         await session.execute(delete(ModerationCode).where(ModerationCode.created_at < cutoff))
         await session.execute(delete(ModerationSession).where(ModerationSession.expires_at < datetime.utcnow()))
         await session.commit()

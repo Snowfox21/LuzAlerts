@@ -11,10 +11,12 @@ import { DS } from '../src/components/DesignSystem';
 import { getOrCreateDeviceId } from '../src/utils/device';
 import { getInstalledVersionName } from '../src/update/manifest';
 import { t, useTranslation } from '../src/i18n';
+import { refreshMyMessages } from '../src/feedback/api';
 
 /**
  * «Reportar un problema» (docs/design/soporte.md): texto libre, anónimo; el
- * servidor lo manda por correo. El correo del usuario es opcional.
+ * servidor lo manda por correo. El correo del usuario es opcional: la respuesta
+ * llega a la app, en Ajustes → Mis mensajes (docs/design/respuestas.md).
  */
 type Kind = 'falla' | 'datos' | 'idea' | 'otro';
 const KINDS: { key: Kind; label: () => string }[] = [
@@ -69,6 +71,7 @@ export default function SupportScreen() {
                 tech: withTech ? techInfo() : null,
             });
             setSent(true);
+            refreshMyMessages();
         } catch (e) {
             const res = (e as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
             setError(res?.status === 429 && typeof res.data?.detail === 'string'
@@ -139,7 +142,9 @@ export default function SupportScreen() {
                     autoComplete="email"
                     style={[styles.input, badEmail && touched && styles.inputError]}
                 />
-                {badEmail && touched ? <Text style={[styles.small, { color: DS.redLight }]}>{t('support.checkEmail')}</Text> : null}
+                {badEmail && touched
+                    ? <Text style={[styles.small, { color: DS.redLight }]}>{t('support.checkEmail')}</Text>
+                    : <Text style={styles.small}>{t('support.emailHint')}</Text>}
                 <TouchableOpacity style={styles.checkRow} onPress={() => setWithTech(v => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: withTech }}>
                     <View style={[styles.check, withTech && styles.checkOn]}>{withTech && <Check size={13} color={DS.ink} strokeWidth={3} />}</View>
                     <View style={{ flex: 1 }}>

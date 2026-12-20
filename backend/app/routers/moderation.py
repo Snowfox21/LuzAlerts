@@ -7,11 +7,12 @@ pendientes, publicar/rechazar y las denuncias. La misma API la usan la app
 from datetime import timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.database import get_db
@@ -19,9 +20,10 @@ from app.hazards import REJECT_REASONS, moderation_context, notify_author
 from app.i18n import tr
 from app.limiter import limiter
 from app.mailer import mail_configured, send_mail
+from app.feedback_thread import can_push, deliver_team_reply, reply_out, team_reply_delivery
 from app.models import (
-    HazardCategory, HazardFlag, HazardReport, HazardStatus, ModerationCode, ModerationLog,
-    ModerationSession, User,
+    FeedbackMessage, FeedbackReply, HazardCategory, HazardFlag, HazardReport, HazardStatus,
+    ModerationCode, ModerationLog, ModerationSession, User,
 )
 from app.moderation_auth import (
     code_matches, moderator_emails, new_code, new_token, require_moderator, session_expiry, sha256, utcnow,
@@ -109,6 +111,7 @@ class Counts(BaseModel):
     email: str
     pending: int
     flagged: int
+    messages: int = 0
 
 
 def _in_flagged_queue():
@@ -128,7 +131,8 @@ async def me(session: ModerationSession = Depends(require_moderator), db: AsyncS
     pending = (await db.execute(select(func.count(HazardReport.id)).where(
         HazardReport.status == HazardStatus.pending))).scalar_one()
     flagged = (await db.execute(select(func.count(HazardReport.id)).where(_in_flagged_queue()))).scalar_one()
-    return Counts(email=session.email, pending=pending, flagged=flagged)
+    messages = (await db.execute(select(func.count(FeedbackMessage.id)).where(_needs_reply()))).scalar_one()
+    return Counts(email=session.email, pending=pending, flagged=flagged, messages=messages)
 
 
 # ---------- averías ----------
@@ -319,3 +323,115 @@ async def resolve_flags(hazard_id: int, body: FlagsBody, session: ModerationSess
     _log(db, session, f"flags_{body.action}", h.id)
     await db.commit()
     return await _mod_out(db, h)
+
+
+# ---------- mensajes de «Reportar un problema» (docs/design/respuestas.md) ----------
+
+def _needs_reply():
+    """La persona escribió lo último y nadie cerró la conversación."""
+    return and_(FeedbackMessage.last_author == "user", FeedbackMessage.closed_at.is_(None))
+
+
+class ModReplyOut(BaseModel):
+    id: int
+    author: str
+    text: str
+    created_at: str
+
+
+class ModFeedbackOut(BaseModel):
+    id: int
+    kind: str
+    text: str
+    email: str | None
+    tech: dict | None
+    created_at: str
+    last_activity_at: str
+    needs_reply: bool
+    closed: bool
+    # Se puede responder en la app (el mensaje tiene dispositivo) y, si además
+    # ese dispositivo tiene push, la respuesta avisa al instante.
+    in_app: bool
+    push: bool
+    replies: list[ModReplyOut]
+
+
+class FeedbackReplyBody(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+
+
+async def _feedback_out(db: AsyncSession, m: FeedbackMessage) -> ModFeedbackOut:
+    return ModFeedbackOut(
+        id=m.id, kind=m.kind, text=m.text, email=m.email, tech=m.tech,
+        created_at=utc_iso(m.created_at), last_activity_at=utc_iso(m.last_activity_at),
+        needs_reply=m.last_author == "user" and m.closed_at is None, closed=m.closed_at is not None,
+        in_app=m.user_id is not None, push=await can_push(db, m),
+        replies=[ModReplyOut(**reply_out(r)) for r in m.replies],
+    )
+
+
+async def _get_feedback(db: AsyncSession, feedback_id: int, lock: bool = False) -> FeedbackMessage:
+    q = (select(FeedbackMessage).options(selectinload(FeedbackMessage.replies))
+         .where(FeedbackMessage.id == feedback_id).execution_options(populate_existing=True))
+    if lock:
+        q = q.with_for_update(of=FeedbackMessage)
+    m = (await db.execute(q)).scalar_one_or_none()
+    if m is None:
+        raise HTTPException(status_code=404, detail="Mensaje no encontrado")
+    return m
+
+
+@router.get("/feedback", response_model=list[ModFeedbackOut])
+async def list_feedback(session: ModerationSession = Depends(require_moderator), db: AsyncSession = Depends(get_db)):
+    """Primero los que esperan respuesta (el más viejo arriba), después el resto."""
+    waiting = (await db.execute(
+        select(FeedbackMessage).options(selectinload(FeedbackMessage.replies))
+        .where(_needs_reply()).order_by(FeedbackMessage.last_activity_at.asc())
+    )).scalars().all()
+    others = (await db.execute(
+        select(FeedbackMessage).options(selectinload(FeedbackMessage.replies))
+        .where(~_needs_reply()).order_by(FeedbackMessage.last_activity_at.desc()).limit(100)
+    )).scalars().all()
+    return [await _feedback_out(db, m) for m in [*waiting, *others]]
+
+
+@router.get("/feedback/{feedback_id}", response_model=ModFeedbackOut)
+async def get_feedback(feedback_id: int, session: ModerationSession = Depends(require_moderator), db: AsyncSession = Depends(get_db)):
+    return await _feedback_out(db, await _get_feedback(db, feedback_id))
+
+
+@router.post("/feedback/{feedback_id}/reply", response_model=ModFeedbackOut)
+async def reply_feedback(
+    feedback_id: int, body: FeedbackReplyBody, background: BackgroundTasks,
+    session: ModerationSession = Depends(require_moderator), db: AsyncSession = Depends(get_db),
+):
+    """Responder: queda en la conversación, avisa solo al dispositivo que escribió
+    y, si dejó correo, también le llega por correo."""
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="Escribí la respuesta.")
+    m = await _get_feedback(db, feedback_id, lock=True)
+    if m.user_id is None and not m.email:
+        raise HTTPException(status_code=409, detail="Este mensaje no tiene a dónde responder.")
+    now = utcnow()
+    reply = FeedbackReply(author="team", text=text, created_at=now)
+    m.replies.append(reply)
+    m.last_activity_at = now
+    m.last_author = "team"
+    m.closed_at = None
+    db.add(ModerationLog(email=session.email, action="feedback_reply", detail=f"feedback #{m.id}"))
+    await db.commit()
+    # Guardada: el aviso y el correo salen después de responder, para que un
+    # push o un SMTP lento no la haga parecer fallida (y no se duplique al reintentar).
+    background.add_task(deliver_team_reply, await team_reply_delivery(db, m, reply))
+    return await _feedback_out(db, m)
+
+
+@router.post("/feedback/{feedback_id}/close", response_model=ModFeedbackOut)
+async def close_feedback(feedback_id: int, session: ModerationSession = Depends(require_moderator), db: AsyncSession = Depends(get_db)):
+    """«Cerrar sin responder»: sale de la cola; vuelve si la persona escribe de nuevo."""
+    m = await _get_feedback(db, feedback_id, lock=True)
+    m.closed_at = utcnow()
+    db.add(ModerationLog(email=session.email, action="feedback_close", detail=f"feedback #{m.id}"))
+    await db.commit()
+    return await _feedback_out(db, await _get_feedback(db, feedback_id))

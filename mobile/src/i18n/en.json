@@ -339,7 +339,7 @@
     "info": "About",
     "whatsNew": "What's new and what we fixed",
     "reportProblem": "Report a problem",
-    "reportProblemSub": "Or send us an idea. It's anonymous",
+    "reportProblemSub": "Or send us an idea. We'll reply here",
     "language": "Language",
     "title": "Settings",
     "notifications": "Notifications",
@@ -350,7 +350,11 @@
     "news": "What's new",
     "radiusLabel": "Alert radius: {{km}} km",
     "openData": "Report and open data",
-    "openDataSub": "For press and researchers"
+    "openDataSub": "For press and researchers",
+    "myMessages": "My messages",
+    "myMessagesSub": "Your conversations with the team",
+    "myMessagesNew_one": "{{count}} new reply",
+    "myMessagesNew_other": "{{count}} new replies"
   },
   "push": {
     "enable": "Turn on notifications",
@@ -564,18 +568,19 @@
     "kindOther": "Other",
     "sendFailed": "We couldn't send it. Try again in a while.",
     "thanks": "Thank you!",
-    "received": "We got your message. If you left your email, we'll reply there.",
-    "lead": "Tell us what happened or what you'd like the app to have. We read everything.",
+    "received": "We got your message. When we reply, you'll get a notification and see it in Settings → My messages.",
+    "lead": "Tell us what happened or what you'd like the app to have. We read everything and reply right here in the app.",
     "placeholder": "Write here…",
     "messageA11y": "Your message",
     "minChars": "Write at least {{n}} characters.",
     "noPersonal": "No name or phone number, please.",
     "emailCaps": "YOUR EMAIL (OPTIONAL)",
-    "emailPlaceholder": "Only if you want a reply",
+    "emailPlaceholder": "name@email.com",
     "checkEmail": "Check the email address.",
     "techLabel": "Include technical details",
     "techSub": "App version, phone model and system. Nothing about your location or your ID.",
-    "send": "Send"
+    "send": "Send",
+    "emailHint": "We'll reply in the app. If you leave your email, we'll write there too."
   },
   "reports": {
     "permDeniedTitle": "Permission denied",
@@ -816,5 +821,20 @@
   "cluster": {
     "a11y_one": "{{count}} report grouped. Tap to zoom in.",
     "a11y_other": "{{count}} reports grouped. Tap to zoom in."
+  },
+  "messages": {
+    "title": "My messages",
+    "threadTitle": "Message #{{id}}",
+    "empty": "You haven't sent us any messages yet.",
+    "kept30": "Kept for 30 days after the last message.",
+    "statusNew": "New reply",
+    "statusAnswered": "Answered",
+    "statusWaiting": "Waiting for a reply",
+    "team": "LuzAlerts team",
+    "notYet": "We haven't replied yet. We'll let you know here.",
+    "replyPlaceholder": "Write your reply…",
+    "notFound": "This message is no longer here. Messages are deleted 30 days after the last one.",
+    "loadFailed": "We couldn't load your messages. Check your connection.",
+    "retry": "Try again"
   }
 }

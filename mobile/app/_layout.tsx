@@ -16,6 +16,7 @@ import { UpdateSheet } from '../src/update/UpdateSheet';
 import { SELF_UPDATE_ENABLED } from '../src/update/distribution';
 import { installWebAlert } from '../src/utils/webAlert';
 import { loadStoredLanguage } from '../src/i18n';
+import { refreshMyMessages } from '../src/feedback/api';
 
 // Хосты, которые в разборе диплинка отбрасываются как домен, а не сегмент
 // пути: лендинг (App Links на Android) и PWA (luzalerts.lat/app, раньше
@@ -153,12 +154,27 @@ export default function RootLayout() {
         const reportId = Number(data?.report_id);
         if (Number.isInteger(reportId) && reportId > 0) return `/report/${reportId}`;
         // Avería publicada → su pantalla; rechazada → solo abre la app.
+        // Respuesta del equipo a «Reportar un problema» → la conversación (respuestas.md).
+        const feedbackId = Number(data?.feedback_id);
+        if (data?.type === 'feedback_reply' && Number.isInteger(feedbackId) && feedbackId > 0) return `/mensajes/${feedbackId}`;
         const hazardId = Number(data?.hazard_id);
         if (Number.isInteger(hazardId) && hazardId > 0 && data?.status === 'published') return `/averia/${hazardId}`;
         if (data?.lat && data?.lon) return `/(tabs)?focusLat=${data.lat}&focusLon=${data.lon}`;
         return '/(tabs)';
     }, []);
     const handledResponseRef = useRef<string | null>(null);
+
+    // Llega una respuesta con la app abierta: se actualiza el punto de Ajustes.
+    useEffect(() => {
+        if (Platform.OS === 'web') return;
+        let sub: { remove: () => void } | null = null;
+        try {
+            sub = Notifications.addNotificationReceivedListener(n => {
+                if (n.request.content.data?.type === 'feedback_reply') refreshMyMessages();
+            });
+        } catch {}
+        return () => sub?.remove();
+    }, []);
 
     // Navigate to map when user taps a push notification
     useEffect(() => {
@@ -186,7 +202,7 @@ export default function RootLayout() {
                 if (!response) return;
                 const id = response.notification.request.identifier;
                 const data = response.notification.request.content.data;
-                if (handledResponseRef.current === id || !(data?.report_id || data?.hazard_id)) return;
+                if (handledResponseRef.current === id || !(data?.report_id || data?.hazard_id || data?.feedback_id)) return;
                 handledResponseRef.current = id;
                 // Se borra para que la próxima vez que se abra la app no
                 // vuelva a llevar a este reporte.
@@ -209,6 +225,11 @@ export default function RootLayout() {
             const report = url.pathname.match(/\/report\/(\d+)\/?$/);
             if (report) {
                 router.push(`/report/${report[1]}`);
+                return;
+            }
+            const thread = url.pathname.match(/\/mensajes\/(\d+)\/?$/);
+            if (thread) {
+                router.push(`/mensajes/${thread[1]}`);
                 return;
             }
             const hazard = url.pathname.match(/\/averia\/(\d+)\/?$/);
