@@ -7,7 +7,7 @@ pendientes, publicar/rechazar y las denuncias. La misma API la usan la app
 from datetime import timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import and_, func, or_, select, update
@@ -20,7 +20,7 @@ from app.hazards import REJECT_REASONS, moderation_context, notify_author
 from app.i18n import tr
 from app.limiter import limiter
 from app.mailer import mail_configured, send_mail
-from app.feedback_thread import can_push, mail_team_reply, push_team_reply, reply_out
+from app.feedback_thread import can_push, deliver_team_reply, reply_out, team_reply_delivery
 from app.models import (
     FeedbackMessage, FeedbackReply, HazardCategory, HazardFlag, HazardReport, HazardStatus,
     ModerationCode, ModerationLog, ModerationSession, User,
@@ -402,7 +402,7 @@ async def get_feedback(feedback_id: int, session: ModerationSession = Depends(re
 
 @router.post("/feedback/{feedback_id}/reply", response_model=ModFeedbackOut)
 async def reply_feedback(
-    feedback_id: int, body: FeedbackReplyBody,
+    feedback_id: int, body: FeedbackReplyBody, background: BackgroundTasks,
     session: ModerationSession = Depends(require_moderator), db: AsyncSession = Depends(get_db),
 ):
     """Responder: queda en la conversación, avisa solo al dispositivo que escribió
@@ -421,8 +421,9 @@ async def reply_feedback(
     m.closed_at = None
     db.add(ModerationLog(email=session.email, action="feedback_reply", detail=f"feedback #{m.id}"))
     await db.commit()
-    await push_team_reply(db, m, reply)
-    await mail_team_reply(db, m, reply)
+    # Guardada: el aviso y el correo salen después de responder, para que un
+    # push o un SMTP lento no la haga parecer fallida (y no se duplique al reintentar).
+    background.add_task(deliver_team_reply, await team_reply_delivery(db, m, reply))
     return await _feedback_out(db, m)
 
 

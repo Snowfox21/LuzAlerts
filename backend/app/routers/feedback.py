@@ -9,7 +9,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import selectinload
@@ -142,7 +142,8 @@ async def mark_read(request: Request, feedback_id: int, body: ReadIn, db: AsyncS
 
 @router.post("/{feedback_id}/replies", status_code=201)
 @limiter.limit("30/day")
-async def reply_from_device(request: Request, feedback_id: int, body: ReplyIn, db: AsyncSession = Depends(get_db)):
+async def reply_from_device(request: Request, feedback_id: int, body: ReplyIn, background: BackgroundTasks,
+                            db: AsyncSession = Depends(get_db)):
     """La persona contesta en la conversación: reabre el mensaje y avisa por correo."""
     text = re.sub(r"\s+\n", "\n", body.text).strip()
     if not text:
@@ -160,5 +161,7 @@ async def reply_from_device(request: Request, feedback_id: int, body: ReplyIn, d
     msg.last_author = "user"
     msg.closed_at = None
     await db.commit()
-    await mail_user_followup(msg, reply)
-    return thread_for_device(msg)
+    out = thread_for_device(msg)
+    # El correo al equipo sale después de responder: un SMTP lento no la hace fallar.
+    background.add_task(mail_user_followup, msg.id, msg.kind, msg.text, msg.email, reply.text)
+    return out
