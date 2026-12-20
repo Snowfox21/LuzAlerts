@@ -32,9 +32,10 @@ export default function MessageThreadScreen() {
     const scroll = useRef<ScrollView>(null);
     const back = () => (router.canGoBack() ? router.back() : router.replace('/mensajes'));
 
-    // Al abrir (también desde el aviso): pedir la lista y marcar lo leído.
+    // Al abrir (también desde el aviso): pedir la lista. Lo leído se marca abajo,
+    // solo cuando la conversación ya está a la vista con respuestas sin leer.
     useFocusEffect(useCallback(() => {
-        refreshMyMessages().then(() => markThreadRead(threadId));
+        refreshMyMessages();
     }, [threadId]));
     const focused = useIsFocused();
     // Una respuesta puede llegar sin push (PWA, avisos apagados): con la

@@ -68,16 +68,17 @@ export async function refreshMyMessages(): Promise<MineState> {
     return state;
 }
 
+/** Marca leídas las respuestas de una conversación que está en pantalla. */
 export async function markThreadRead(id: number): Promise<void> {
     const thread = state.threads.find(t => t.id === id);
-    if (thread && thread.unread > 0) {
-        // Se baja ya, para que el punto se apague sin esperar al servidor.
-        setState({
-            ...state,
-            unread: Math.max(0, state.unread - thread.unread),
-            threads: state.threads.map(t => (t.id === id ? { ...t, unread: 0 } : t)),
-        });
-    }
+    // Sin la conversación cargada (o sin nada nuevo) no se marca nada: la persona no la vio.
+    if (!thread || thread.unread === 0) return;
+    // Se baja ya, para que el punto se apague sin esperar al servidor.
+    setState({
+        ...state,
+        unread: Math.max(0, state.unread - thread.unread),
+        threads: state.threads.map(t => (t.id === id ? { ...t, unread: 0 } : t)),
+    });
     try {
         await apiClient.post(`/feedback/${id}/read`, { device_id: await getOrCreateDeviceId() });
     } catch {}
