@@ -102,6 +102,11 @@ async def test_old_message_gets_reply_only_on_its_device(client, db, mails, push
     mine = (await client.get(f"/feedback/mine/{dev}")).json()
     assert mine["unread"] == 1 and mine["threads"][0]["status"] == "answered"
     assert [r["author"] for r in mine["threads"][0]["replies"]] == ["team"]
+    shown = mine["threads"][0]["replies"][-1]["id"]
+    # Llega otra respuesta después de lo que la app mostró: esa sigue sin leer.
+    await client.post(f"/moderation/feedback/{fid}/reply", headers=h, json={"text": "Una cosa más."})
+    assert (await client.post(f"/feedback/{fid}/read", json={"device_id": dev, "up_to_id": shown})).status_code == 204
+    assert (await client.get(f"/feedback/mine/{dev}")).json()["unread"] == 1
     assert (await client.post(f"/feedback/{fid}/read", json={"device_id": dev})).status_code == 204
     assert (await client.get(f"/feedback/mine/{dev}")).json()["unread"] == 0
 

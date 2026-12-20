@@ -79,8 +79,10 @@ export async function markThreadRead(id: number): Promise<void> {
         unread: Math.max(0, state.unread - thread.unread),
         threads: state.threads.map(t => (t.id === id ? { ...t, unread: 0 } : t)),
     });
+    // Solo hasta la última respuesta que se mostró: una que llegue mientras tanto sigue sin leer.
+    const upToId = thread.replies.reduce((max, r) => Math.max(max, r.id), 0) || undefined;
     try {
-        await apiClient.post(`/feedback/${id}/read`, { device_id: await getOrCreateDeviceId() });
+        await apiClient.post(`/feedback/${id}/read`, { device_id: await getOrCreateDeviceId(), up_to_id: upToId });
     } catch {}
 }
 

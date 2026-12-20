@@ -86,6 +86,8 @@ class ReplyIn(BaseModel):
 
 class ReadIn(BaseModel):
     device_id: str = Field(..., min_length=8, max_length=128)
+    # La última respuesta que la app mostró: una que llegó después queda sin leer.
+    up_to_id: int | None = Field(default=None, ge=1)
 
 
 async def _own_threads(db: AsyncSession, device_id: str) -> list[FeedbackMessage]:
@@ -134,9 +136,12 @@ async def my_threads(request: Request, device_id: str, db: AsyncSession = Depend
 async def mark_read(request: Request, feedback_id: int, body: ReadIn, db: AsyncSession = Depends(get_db)):
     """La persona abrió la conversación: sus respuestas del equipo quedan leídas."""
     msg = await _own_thread(db, feedback_id, body.device_id)
-    await db.execute(update(FeedbackReply).where(
+    q = update(FeedbackReply).where(
         FeedbackReply.feedback_id == msg.id, FeedbackReply.author == "team",
-        FeedbackReply.read_at.is_(None)).values(read_at=utcnow()))
+        FeedbackReply.read_at.is_(None))
+    if body.up_to_id is not None:
+        q = q.where(FeedbackReply.id <= body.up_to_id)
+    await db.execute(q.values(read_at=utcnow()))
     await db.commit()
 
 

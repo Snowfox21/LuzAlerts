@@ -101,7 +101,8 @@ registrarse), se enlaza cuando ese dispositivo abre «Mis mensajes».
 - Tablas: `feedback_messages` + `user_id`, `closed_at`, `last_activity_at`, `last_author`;
   nueva `feedback_replies` (`author` = `team` | `user`, `read_at` para lo leído).
 - Dispositivo: `GET /feedback/mine/{device_id}` → `{unread, threads}`;
-  `POST /feedback/{id}/replies` `{device_id, text}`; `POST /feedback/{id}/read` `{device_id}`.
+  `POST /feedback/{id}/replies` `{device_id, text}`; `POST /feedback/{id}/read` `{device_id, up_to_id}`
+  (solo hasta la última respuesta que la app mostró).
 - Moderación: `GET /moderation/feedback`, `GET /moderation/feedback/{id}`,
   `POST /moderation/feedback/{id}/reply` `{text}`, `POST /moderation/feedback/{id}/close`;
   `/moderation/me` suma `messages`.
