@@ -40,12 +40,21 @@ export default function MessageThreadScreen() {
     const focused = useIsFocused();
     // Una respuesta puede llegar sin push (PWA, avisos apagados): con la
     // conversación a la vista se vuelve a pedir cada minuto y al volver a la app.
+    // App en primer plano (en la PWA, la pestaña visible): sin eso no se pide
+    // ni se marca nada como leído.
+    const [appActive, setAppActive] = useState(AppState.currentState === 'active');
     useEffect(() => {
-        if (!focused) return;
+        const sub = AppState.addEventListener('change', st => {
+            setAppActive(st === 'active');
+            if (st === 'active') refreshMyMessages();
+        });
+        return () => sub.remove();
+    }, []);
+    useEffect(() => {
+        if (!focused || !appActive) return;
         const timer = setInterval(() => { refreshMyMessages(); }, REFRESH_MS);
-        const sub = AppState.addEventListener('change', st => { if (st === 'active') refreshMyMessages(); });
-        return () => { clearInterval(timer); sub.remove(); };
-    }, [focused]);
+        return () => clearInterval(timer);
+    }, [focused, appActive]);
     const [refreshing, setRefreshing] = useState(false);
     const onRefresh = async () => {
         setRefreshing(true);
@@ -53,11 +62,11 @@ export default function MessageThreadScreen() {
         setRefreshing(false);
     };
 
-    // Solo con la conversación a la vista: debajo de otra pantalla no se marca
-    // como leída una respuesta que la persona todavía no vio.
+    // Solo con la conversación a la vista (pantalla enfocada y app en primer
+    // plano): no se marca como leída una respuesta que la persona no vio.
     useEffect(() => {
-        if (focused && thread && thread.unread > 0) markThreadRead(threadId);
-    }, [focused, thread?.unread, threadId]);
+        if (focused && appActive && thread && thread.unread > 0) markThreadRead(threadId);
+    }, [focused, appActive, thread?.unread, threadId]);
 
     const send = async () => {
         const body = text.trim();
