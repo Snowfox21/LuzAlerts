@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
+    ActivityIndicator, AppState, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput,
+    TouchableOpacity, View,
 } from 'react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
@@ -14,6 +15,7 @@ import { useTranslation } from '../../src/i18n';
 import { formatDateTime24 } from '../../src/utils/date';
 
 const MAX = 2000;
+const REFRESH_MS = 60_000;
 
 /** Una conversación de Mis mensajes (docs/design/respuestas.md). */
 export default function MessageThreadScreen() {
@@ -34,9 +36,24 @@ export default function MessageThreadScreen() {
     useFocusEffect(useCallback(() => {
         refreshMyMessages().then(() => markThreadRead(threadId));
     }, [threadId]));
+    const focused = useIsFocused();
+    // Una respuesta puede llegar sin push (PWA, avisos apagados): con la
+    // conversación a la vista se vuelve a pedir cada minuto y al volver a la app.
+    useEffect(() => {
+        if (!focused) return;
+        const timer = setInterval(() => { refreshMyMessages(); }, REFRESH_MS);
+        const sub = AppState.addEventListener('change', st => { if (st === 'active') refreshMyMessages(); });
+        return () => { clearInterval(timer); sub.remove(); };
+    }, [focused]);
+    const [refreshing, setRefreshing] = useState(false);
+    const onRefresh = async () => {
+        setRefreshing(true);
+        await refreshMyMessages();
+        setRefreshing(false);
+    };
+
     // Solo con la conversación a la vista: debajo de otra pantalla no se marca
     // como leída una respuesta que la persona todavía no vio.
-    const focused = useIsFocused();
     useEffect(() => {
         if (focused && thread && thread.unread > 0) markThreadRead(threadId);
     }, [focused, thread?.unread, threadId]);
@@ -84,7 +101,8 @@ export default function MessageThreadScreen() {
             <Stack.Screen options={{ headerShown: false }} />
             {header}
             <View style={styles.kindRow}><Text style={styles.kind}>{kindLabel(thread.kind).toUpperCase()}</Text></View>
-            <ScrollView ref={scroll} contentContainerStyle={styles.body} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
+            <ScrollView ref={scroll} contentContainerStyle={styles.body} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={DS.amber} />}>
                 <Bubble mine text={thread.text} time={formatDateTime24(thread.created_at)} />
                 {thread.replies.map(r => (
                     <Bubble key={r.id} mine={r.author === 'user'} text={r.text} time={formatDateTime24(r.created_at)}

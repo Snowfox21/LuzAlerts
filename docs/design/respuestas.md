@@ -49,6 +49,8 @@ teléfono que mandó el mensaje**, sin cuenta y sin pedir datos.
 - Abajo, campo «Escribí tu respuesta…» y botón de enviar (ámbar cuando hay texto). La persona
   puede contestar las veces que quiera, con un tope por día (`FEEDBACK_REPLIES_PER_DAY`, 10).
 - Al abrirla, las respuestas del equipo quedan leídas.
+- Con la conversación abierta se vuelve a pedir cada minuto, al volver a la app y al deslizar
+  hacia abajo: así una respuesta aparece aunque no haya llegado el push (PWA, avisos apagados).
 
 ### Formulario y «Enviado»
 
