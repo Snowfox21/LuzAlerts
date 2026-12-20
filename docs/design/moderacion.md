@@ -69,6 +69,11 @@ Hoja «¿Por qué no se publica?»:
 El motivo va en el aviso al autor. **«Contenido inapropiado»** no avisa y bloquea al
 dispositivo para mandar averías.
 
+### Mensajes
+
+Pestaña `Mensajes N` después de `Publicadas`: los mensajes de «Reportar un problema» y sus
+respuestas. Detalle en [`respuestas.md`](respuestas.md).
+
 ## Web (`/app/moderacion`)
 
 ![](moderacion/07-web-pendientes.png)

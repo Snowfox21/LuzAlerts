@@ -1,9 +1,11 @@
+import { useEffect } from 'react';
 import { Tabs } from 'expo-router';
 import { Platform, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, List, Map, Settings } from 'lucide-react-native';
 import { DS, CHROME_MAX_FONT_SCALE } from '../../src/components/DesignSystem';
 import { useTranslation } from '../../src/i18n';
+import { refreshMyMessages, useMyMessages } from '../../src/feedback/api';
 
 // Cada pestaña tiene un cuarto del ancho: con la letra al máximo (x2 en
 // Android) "Reportes" (o "Reports", "Relatos") no entra, así que la etiqueta crece solo hasta un tope.
@@ -24,6 +26,10 @@ const TAB_BAR_CONTENT_HEIGHT = 58;
 
 export default function TabLayout() {
     const { t } = useTranslation();
+    // Punto ámbar en Ajustes mientras haya una respuesta del equipo sin leer
+    // (docs/design/respuestas.md).
+    const { unread } = useMyMessages();
+    useEffect(() => { refreshMyMessages(); }, []);
     // Con alto fijo, react-navigation ya no suma el margen inferior: si la barra de
     // navegación del teléfono está visible (Android 11 con botones), quedaba encima
     // de las pestañas y no se podían tocar. Lo sumamos acá.
@@ -75,6 +81,8 @@ export default function TabLayout() {
                 options={{
                     title: t('tabs.settings'),
                     tabBarIcon: ({ color }) => <Settings size={23} color={color} />,
+                    tabBarBadge: unread > 0 ? '' : undefined,
+                    tabBarBadgeStyle: styles.dot,
                 }}
             />
         </Tabs>
@@ -86,5 +94,13 @@ const styles = StyleSheet.create({
         fontSize: 11,
         fontWeight: '600',
         textAlign: 'center',
+    },
+    dot: {
+        minWidth: 10,
+        width: 10,
+        height: 10,
+        borderRadius: 5,
+        backgroundColor: DS.amber,
+        top: 2,
     },
 });

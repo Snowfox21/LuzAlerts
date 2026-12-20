@@ -38,6 +38,9 @@ def build_mail(msg: FeedbackMessage) -> tuple[str, str]:
         if t.get("locale"):
             lines.append(f"Idioma: {t['locale']}")
     lines.append(f"Responder a: {msg.email or '(sin correo)'}")
+    if msg.user_id is not None:
+        # docs/design/respuestas.md: la respuesta llega a la app de quien escribió.
+        lines.append(f"Responder en la app: {settings.PUBLIC_BASE_URL}/app/moderacion?mensaje={msg.id}")
     return subject, "\n".join(lines)
 
 

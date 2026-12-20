@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str | None = None
     SUPPORT_EMAIL: str = "luzalertspy@gmail.com"
     FEEDBACK_MAX_PER_DAY: int = 5
+    # Respuestas de la persona en una misma conversación, por día (respuestas.md).
+    FEEDBACK_REPLIES_PER_DAY: int = 10
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

@@ -163,6 +163,32 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Write at least 10 characters.",
         "pt-BR": "Escreva pelo menos 10 caracteres.",
     },
+    "error.feedback_empty_reply": {
+        "es": "Escribí tu respuesta.",
+        "en": "Write your reply.",
+        "pt-BR": "Escreva sua resposta.",
+    },
+    # Respuestas a «Reportar un problema» (respuestas.md)
+    "push.feedback_reply.title": {
+        "es": "Te respondimos",
+        "en": "We replied to you",
+        "pt-BR": "Respondemos você",
+    },
+    "mail.feedback_reply.subject": {
+        "es": "Re: tu mensaje a LuzAlerts · #{id}",
+        "en": "Re: your message to LuzAlerts · #{id}",
+        "pt-BR": "Re: sua mensagem para o LuzAlerts · #{id}",
+    },
+    "mail.feedback_reply.quote": {
+        "es": "Tu mensaje:",
+        "en": "Your message:",
+        "pt-BR": "Sua mensagem:",
+    },
+    "mail.feedback_reply.footer": {
+        "es": "También lo ves en la app: Ajustes → Mis mensajes. Podés contestar ahí o respondiendo este correo.",
+        "en": "You can also see it in the app: Settings → My messages. Reply there or to this email.",
+        "pt-BR": "Você também vê no app: Ajustes → Minhas mensagens. Responda por lá ou respondendo este e-mail.",
+    },
     "error.feedback_too_many": {
         "es": "Ya nos mandaste varios mensajes hoy. Probá mañana, por favor.",
         "en": "You've already sent us several messages today. Please try again tomorrow.",

@@ -359,9 +359,41 @@ class FeedbackMessage(Base):
     email: Mapped[str | None] = mapped_column(String(256), nullable=True)
     tech: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     device_hash: Mapped[str] = mapped_column(String(64), index=True)
+    # Dispositivo al que van las respuestas del equipo (docs/design/respuestas.md):
+    # solo para el push, nunca se muestra en la moderación ni va en el correo.
+    # Los mensajes de antes de esta columna se enlazaron por device_hash (0018).
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
     sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     send_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # «Cerrar sin responder» en la moderación; se reabre si la persona escribe de nuevo.
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Último mensaje de la conversación (el primero o una respuesta): ordena las
+    # listas y cuenta los 30 días antes de borrarla.
+    last_activity_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), server_default=func.now())
+    # Quién escribió lo último: "user" (espera respuesta) o "team".
+    last_author: Mapped[str] = mapped_column(String(8), default="user", server_default="user", nullable=False)
+
+    replies: Mapped[list["FeedbackReply"]] = relationship(
+        back_populates="feedback", cascade="all, delete-orphan", passive_deletes=True,
+        order_by="FeedbackReply.id")
+
+
+class FeedbackReply(Base):
+    """Un mensaje más en la conversación de soporte (docs/design/respuestas.md):
+    del equipo (author="team") o de la persona (author="user")."""
+    __tablename__ = "feedback_replies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    feedback_id: Mapped[int] = mapped_column(ForeignKey("feedback_messages.id", ondelete="CASCADE"), index=True)
+    author: Mapped[str] = mapped_column(String(8))
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    # Respuesta del equipo que la persona ya vio en la app.
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    feedback: Mapped[FeedbackMessage] = relationship(back_populates="replies")
 
 
 class Department(Base):

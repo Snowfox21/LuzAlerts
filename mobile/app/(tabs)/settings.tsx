@@ -15,7 +15,7 @@ import {
     View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BarChart3, Bell, ChevronRight, Download, Hash, Info, Map as MapIcon, MapPin, Megaphone, Phone, Send, Shield, ShieldCheck, Trash2, Zap } from 'lucide-react-native';
+import { BarChart3, Bell, ChevronRight, Download, Hash, Info, Map as MapIcon, MapPin, Megaphone, MessageCircle, Phone, Send, Shield, ShieldCheck, Trash2, Zap } from 'lucide-react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import apiClient from '../../src/api/client';
 import { getOrCreateDeviceId, resetDeviceId } from '../../src/utils/device';
@@ -37,6 +37,7 @@ import { LanguagePicker } from '../../src/i18n/LanguagePicker';
 import { fetchCounts, forgetSession, getModToken, isUnauthorized } from '../../src/moderation/api';
 import { useTranslation } from '../../src/i18n';
 import { clearQueue } from '../../src/offline/queue';
+import { forgetMyMessages, refreshMyMessages, useMyMessages } from '../../src/feedback/api';
 
 // Entrada oculta a la moderación (docs/design/moderacion.md): 7 toques
 // seguidos en la versión, sin pista. La seguridad la pone el servidor.
@@ -81,7 +82,10 @@ export default function SettingsScreen() {
     const [deletingData, setDeletingData] = useState(false);
     const [deviceId, setDeviceId] = useState('');
     // Moderación: números de la fila de Ajustes (solo con sesión abierta).
-    const [modCounts, setModCounts] = useState<{ pending: number; flagged: number } | null>(null);
+    const [modCounts, setModCounts] = useState<{ pending: number; flagged: number; messages: number } | null>(null);
+    // Mis mensajes (respuestas.md): la fila aparece después del primer mensaje.
+    const myMessages = useMyMessages();
+    useFocusEffect(useCallback(() => { refreshMyMessages(); }, []));
     const modTaps = useRef<number[]>([]);
     const onVersionTap = () => {
         const now = Date.now();
@@ -97,7 +101,7 @@ export default function SettingsScreen() {
             if (!token) { if (alive) setModCounts(null); return; }
             try {
                 const c = await fetchCounts();
-                if (alive) setModCounts({ pending: c.pending, flagged: c.flagged });
+                if (alive) setModCounts({ pending: c.pending, flagged: c.flagged, messages: c.messages ?? 0 });
             } catch (e) {
                 if (isUnauthorized(e)) { await forgetSession(); if (alive) setModCounts(null); }
             }
@@ -183,6 +187,7 @@ export default function SettingsScreen() {
             await AsyncStorage.multiRemove(LOCAL_DATA_KEYS).catch(() => {});
             // Lo guardado sin señal también (docs/design/envio-sin-conexion.md).
             await clearQueue().catch(() => {});
+            forgetMyMessages();
             await resetDeviceId();
             setPlacesCount(0);
             setPrefs(DEFAULT_PREFS);
@@ -244,10 +249,10 @@ export default function SettingsScreen() {
                         <SettingRow
                             icon={<ShieldCheck size={20} color={DS.amber} />}
                             label="Moderación"
-                            sub={`${modCounts.pending} ${modCounts.pending === 1 ? 'pendiente' : 'pendientes'} · ${modCounts.flagged} ${modCounts.flagged === 1 ? 'denuncia' : 'denuncias'}`}
+                            sub={`${modCounts.pending} ${modCounts.pending === 1 ? 'pendiente' : 'pendientes'} · ${modCounts.flagged} ${modCounts.flagged === 1 ? 'denuncia' : 'denuncias'} · ${modCounts.messages} ${modCounts.messages === 1 ? 'mensaje' : 'mensajes'}`}
                             right={
                                 <View style={styles.modRight}>
-                                    {modCounts.pending + modCounts.flagged > 0 && <Text style={styles.modBadge}>{modCounts.pending + modCounts.flagged}</Text>}
+                                    {modCounts.pending + modCounts.flagged + modCounts.messages > 0 && <Text style={styles.modBadge}>{modCounts.pending + modCounts.flagged + modCounts.messages}</Text>}
                                     <ChevronRight size={16} color={DS.textMuted} />
                                 </View>
                             }
@@ -399,6 +404,22 @@ export default function SettingsScreen() {
                         right={<ChevronRight size={16} color={DS.textMuted} />}
                         onPress={() => router.push('/soporte')}
                     />
+                    {myMessages.threads.length > 0 && (
+                        <SettingRow
+                            icon={<MessageCircle size={20} color={DS.amber} />}
+                            label={t('settings.myMessages')}
+                            sub={myMessages.unread > 0
+                                ? t('settings.myMessagesNew', { count: myMessages.unread })
+                                : t('settings.myMessagesSub')}
+                            right={(
+                                <View style={styles.modRight}>
+                                    {myMessages.unread > 0 && <Text style={styles.modBadge}>{myMessages.unread}</Text>}
+                                    <ChevronRight size={16} color={DS.textMuted} />
+                                </View>
+                            )}
+                            onPress={() => router.push('/mensajes')}
+                        />
+                    )}
                 </SettingSection>
 
                 <View style={styles.footer}>

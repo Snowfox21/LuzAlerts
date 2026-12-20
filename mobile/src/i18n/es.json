@@ -339,7 +339,7 @@
     "info": "Información",
     "whatsNew": "Lo nuevo y lo que arreglamos",
     "reportProblem": "Reportar un problema",
-    "reportProblemSub": "O mandanos una idea. Es anónimo",
+    "reportProblemSub": "O mandanos una idea. Te respondemos acá",
     "language": "Idioma",
     "title": "Ajustes",
     "notifications": "Notificaciones",
@@ -350,7 +350,11 @@
     "news": "Novedades",
     "radiusLabel": "Radio de alertas: {{km}} km",
     "openData": "Informe y datos abiertos",
-    "openDataSub": "Para prensa e investigadores"
+    "openDataSub": "Para prensa e investigadores",
+    "myMessages": "Mis mensajes",
+    "myMessagesSub": "Tus conversaciones con el equipo",
+    "myMessagesNew_one": "{{count}} respuesta nueva",
+    "myMessagesNew_other": "{{count}} respuestas nuevas"
   },
   "push": {
     "enable": "Activar notificaciones",
@@ -564,18 +568,19 @@
     "kindOther": "Otro",
     "sendFailed": "No pudimos mandarlo. Probá de nuevo en un rato.",
     "thanks": "¡Gracias!",
-    "received": "Recibimos tu mensaje. Si dejaste tu correo, te respondemos ahí.",
-    "lead": "Contanos qué pasó o qué te gustaría que tenga la app. Lo leemos todo.",
+    "received": "Recibimos tu mensaje. Cuando te respondamos, te llega un aviso y lo ves en Ajustes → Mis mensajes.",
+    "lead": "Contanos qué pasó o qué te gustaría que tenga la app. Lo leemos todo y te respondemos acá en la app.",
     "placeholder": "Escribí acá…",
     "messageA11y": "Tu mensaje",
     "minChars": "Escribí al menos {{n}} caracteres.",
     "noPersonal": "Sin nombre ni teléfono, por favor.",
     "emailCaps": "TU CORREO (OPCIONAL)",
-    "emailPlaceholder": "Solo si querés que te respondamos",
+    "emailPlaceholder": "nombre@correo.com",
     "checkEmail": "Revisá el correo.",
     "techLabel": "Incluir datos técnicos",
     "techSub": "Versión de la app, modelo y sistema del teléfono. Nada de tu ubicación ni de tu ID.",
-    "send": "Enviar"
+    "send": "Enviar",
+    "emailHint": "Te respondemos en la app. Si dejás tu correo, también te escribimos ahí."
   },
   "reports": {
     "permDeniedTitle": "Permiso denegado",
@@ -816,5 +821,18 @@
   "cluster": {
     "a11y_one": "{{count}} aviso juntos. Tocá para acercar.",
     "a11y_other": "{{count}} avisos juntos. Tocá para acercar."
+  },
+  "messages": {
+    "title": "Mis mensajes",
+    "threadTitle": "Mensaje #{{id}}",
+    "empty": "Todavía no nos mandaste ningún mensaje.",
+    "kept30": "Se guardan 30 días desde el último mensaje.",
+    "statusNew": "Respuesta nueva",
+    "statusAnswered": "Respondido",
+    "statusWaiting": "Esperando respuesta",
+    "team": "Equipo LuzAlerts",
+    "notYet": "Todavía no respondimos. Te avisamos acá.",
+    "replyPlaceholder": "Escribí tu respuesta…",
+    "notFound": "Este mensaje ya no está. Se borran 30 días después del último mensaje."
   }
 }
